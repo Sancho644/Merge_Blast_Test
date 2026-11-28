@@ -16,6 +16,9 @@ namespace MergeBlast
         [SerializeField] private LayerMask _occupiedMask;
         [SerializeField] private MergeSystem _merge;
         [SerializeField] private MergeFeedback _feedback;
+        [SerializeField] private BombBall _bombPrefab;
+        [SerializeField] private BombConfig _bombConfig;
+        [SerializeField] private BattleController _battle;
 
         private readonly HashSet<Ball> _active = new();
         private readonly Collider2D[] _overlaps = new Collider2D[1];
@@ -29,14 +32,16 @@ namespace MergeBlast
         private Ball _firstPairBall;
         private double _firstPairStartedAt = -1d;
         private bool _firstPairResolved;
+        private BombBall _bomb;
+        private double _lastBombAt = double.NegativeInfinity;
 
-        public int ActiveCount => _active.Count;
+        public int ActiveCount => _active.Count + (_bomb && _bomb.State == BombBall.Outcome.Active ? 1 : 0);
         internal BattleSession Session { get; private set; }
         public event Action<int> BallDestroyed;
 
         private void Awake()
         {
-            _occupancy.SetLayerMask(_occupiedMask);
+            _occupancy.SetLayerMask(_occupiedMask | LayerMask.GetMask("Bomb"));
             _occupancy.useTriggers = false;
             _material = new PhysicsMaterial2D("Ball bounce")
             {
@@ -56,7 +61,7 @@ namespace MergeBlast
             if (Session?.IsActive != true)
                 return;
 
-            if (_active.Count >= _wave.MaxActive)
+            if (ActiveCount >= _wave.MaxActive)
             {
                 _spawnProgress = 0f;
                 return;
@@ -79,6 +84,9 @@ namespace MergeBlast
                 return;
 
             _spawnProgress %= 1f;
+
+            if (TrySpawnBomb(elapsed))
+                return;
 
             var phase = _wave.Phases[0];
             foreach (var candidate in _wave.Phases)
@@ -103,6 +111,10 @@ namespace MergeBlast
             _firstPairBall = null;
             _firstPairStartedAt = -1d;
             _firstPairResolved = false;
+            _lastBombAt = double.NegativeInfinity;
+            if (_bomb)
+                _bomb.Cancel();
+            _bomb = null;
             foreach (var ball in _active)
             {
                 if (ball == null)
@@ -159,7 +171,7 @@ namespace MergeBlast
                 return true;
             }
 
-            if (_active.Count > _wave.MaxActive - 2 || elapsed + _wave.MinSpawnInterval > window.y)
+            if (ActiveCount > _wave.MaxActive - 2 || elapsed + _wave.MinSpawnInterval > window.y)
                 return false;
 
             for (int i = 0; i < 2; i++)
@@ -224,22 +236,51 @@ namespace MergeBlast
 
         private void TrySpawn(BallConfig.Tier tier)
         {
-            Rect bounds = GetSpawnBounds(tier.Radius);
+            if (TryFindSpawnPosition(tier.Radius, out var position))
+                TrySpawnWaveBall(tier, position, RandomVelocity());
+        }
+
+        private bool TrySpawnBomb(double elapsed)
+        {
+            if ((_bomb && _bomb.State == BombBall.Outcome.Active) || elapsed < _bombConfig.FirstSpawnTime ||
+                elapsed - _lastBombAt < _bombConfig.SpawnCooldown || Random.value >= _bombConfig.SpawnChance)
+                return false;
+
+            var nominals = _bombConfig.Nominals;
+            int nominal = nominals[Random.Range(0, nominals.Count)];
+            if (!CanSpawnWaveBall || !_ballConfig.TryGetTier(nominal, out var tier) ||
+                !TryFindSpawnPosition(tier.Radius, out var position))
+                return false;
+
+            _bomb = Instantiate(_bombPrefab, position, Quaternion.identity, _balls);
+            _bomb.Initialize(_bombConfig, _ballConfig, tier, _floor, _material, RandomVelocity(), Session, _battle.ResolveBomb);
+            _lastBombAt = elapsed;
+            RecordWaveSpawn();
+            return true;
+        }
+
+        private bool TryFindSpawnPosition(float radius, out Vector2 position)
+        {
+            position = default;
+            Rect bounds = GetSpawnBounds(radius);
             if (bounds.width <= 0f || bounds.height <= 0f)
-                return;
+                return false;
 
             const int placementAttempts = 8;
             for (int i = 0; i < placementAttempts; i++)
             {
-                var position = new Vector2(Random.Range(bounds.xMin, bounds.xMax), Random.Range(bounds.yMin, bounds.yMax));
-                if (!IsFree(position, tier.Radius, _occupancy))
-                    continue;
-
-                float speed = Random.Range(_ballConfig.SpawnHorizontalSpeed.x, _ballConfig.SpawnHorizontalSpeed.y);
-                float horizontal = Random.value < 0.5f ? -speed : speed;
-                TrySpawnWaveBall(tier, position, new Vector2(horizontal, 0f));
-                return;
+                position = new Vector2(Random.Range(bounds.xMin, bounds.xMax), Random.Range(bounds.yMin, bounds.yMax));
+                if (IsFree(position, radius, _occupancy))
+                    return true;
             }
+
+            return false;
+        }
+
+        private Vector2 RandomVelocity()
+        {
+            float speed = Random.Range(_ballConfig.SpawnHorizontalSpeed.x, _ballConfig.SpawnHorizontalSpeed.y);
+            return Vector2.right * (Random.value < 0.5f ? -speed : speed);
         }
 
         private Rect GetSpawnBounds(float radius)
@@ -254,17 +295,25 @@ namespace MergeBlast
             Physics2D.OverlapCircle(position, radius, filter, _overlaps) == 0;
 
         private bool CanSpawnWaveBall =>
-            Time.frameCount != _lastWaveSpawnFrame && Time.timeAsDouble - _lastWaveSpawnAt >= _wave.MinSpawnInterval;
+            Session?.IsActive == true && ActiveCount < _wave.MaxActive && Time.frameCount != _lastWaveSpawnFrame &&
+            Time.timeAsDouble - _lastWaveSpawnAt >= _wave.MinSpawnInterval;
 
         private Ball TrySpawnWaveBall(BallConfig.Tier tier, Vector2 position, Vector2 velocity)
         {
-            if (Session?.IsActive != true || _active.Count >= _wave.MaxActive || !CanSpawnWaveBall)
+            if (!CanSpawnWaveBall)
                 return null;
 
             var ball = Spawn(tier, position, velocity);
+            RecordWaveSpawn();
+            return ball;
+        }
+
+        private void RecordWaveSpawn()
+        {
             _lastWaveSpawnAt = Time.timeAsDouble;
             _lastWaveSpawnFrame = Time.frameCount;
-            return ball;
+            if (ActiveCount >= _wave.MaxActive)
+                _spawnProgress = 0f;
         }
 
         private Ball Spawn(BallConfig.Tier tier, Vector2 position, Vector2 velocity, int? mergedHp = null)
@@ -272,7 +321,7 @@ namespace MergeBlast
             var ball = Instantiate(_prefab, position, Quaternion.identity, _balls);
             ball.Initialize(_ballConfig, tier, _floor, _material, velocity, Session, _merge, _feedback, mergedHp);
             _active.Add(ball);
-            if (_active.Count >= _wave.MaxActive)
+            if (ActiveCount >= _wave.MaxActive)
                 _spawnProgress = 0f;
             ball.Removed += OnBallRemoved;
             return ball;

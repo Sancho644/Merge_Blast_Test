@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MergeBlast
@@ -16,6 +17,7 @@ namespace MergeBlast
 
         private double _startedAt;
         private float _baseFixedDeltaTime;
+        private readonly List<Ball> _bombTargets = new();
 
         public BattleSession Session { get; private set; }
         public bool IsInvulnerable => Session?.IsInvulnerableAt(Time.time) == true;
@@ -72,6 +74,37 @@ namespace MergeBlast
         {
             if (session == Session && session?.AddReward(reward) == true)
                 Changed?.Invoke();
+        }
+
+        internal void ResolveBomb(BombBall bomb, BombBall.Outcome outcome)
+        {
+            BattleSession session = bomb.Session;
+            if (session != Session || !session.IsActive)
+                return;
+
+            Vector2 center = bomb.Position;
+            if (outcome == BombBall.Outcome.TimedOut)
+            {
+                if (session.TryLoseHeart(Time.time, ignoreInvulnerability: true))
+                {
+                    if (!session.IsActive)
+                        StopRuntime();
+                    _mergeFeedback.PlayBomb(center, bomb.Radius, timedOut: true);
+                    Changed?.Invoke();
+                }
+                return;
+            }
+
+            _spawner.CopyActiveTo(_bombTargets);
+            AddReward(session, bomb.Nominal);
+            foreach (var ball in _bombTargets)
+            {
+                if (session.IsActive && ball && ball.Session == session)
+                    ball.TryDamage(bomb.Nominal, Vector2.zero);
+            }
+            _bombTargets.Clear();
+            if (session.IsActive)
+                _mergeFeedback.PlayBomb(center, bomb.Radius, timedOut: false);
         }
 
         private void OnDisable()

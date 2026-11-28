@@ -36,6 +36,7 @@ namespace MergeBlast
         public bool IsActive => _state == State.Active;
         internal bool CanMerge => IsActive && Time.time >= _mergeReadyAt;
         internal bool IsReserved => _state == State.Reserved;
+        internal bool IsTouching(Ball other) => _collider.IsTouching(other._collider);
         internal BattleSession Session { get; private set; }
         internal Vector2 Position => _body.position;
         internal Vector2 Velocity => _body.linearVelocity;
@@ -158,7 +159,7 @@ namespace MergeBlast
                 return;
             }
 
-            if (CanMerge && collision.collider.TryGetComponent<Ball>(out var other))
+            if (collision.collider.TryGetComponent<Ball>(out var other))
                 _merge.TryQueue(this, other);
         }
 

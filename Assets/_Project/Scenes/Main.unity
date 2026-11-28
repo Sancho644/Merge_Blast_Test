@@ -1370,6 +1370,9 @@ MonoBehaviour:
     m_Bits: 4608
   _merge: {fileID: 2066649388}
   _feedback: {fileID: 1644629510}
+  _bombPrefab: {fileID: 4671164420012985539, guid: 7c191b860ef59d449b2d328e54dde75c, type: 3}
+  _bombConfig: {fileID: 11400000, guid: 6bd65f3a7f601a94f8dbe54e42300b8a, type: 2}
+  _battle: {fileID: 1132915536}
 --- !u!114 &805353860
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3416,6 +3419,8 @@ MonoBehaviour:
   _hitMask:
     serializedVersion: 2
     m_Bits: 4608
+  _feedback: {fileID: 1644629510}
+  _ricochetOverride: 0
 --- !u!114 &1868706959
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3496,6 +3501,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MergeBlast.GameplayInput
   _dragThresholdDp: 20
   _referenceWidth: 1080
+  _camera: {fileID: 2085674472}
+  _bombMask:
+    serializedVersion: 2
+    m_Bits: 1024
 --- !u!1 &1886191843
 GameObject:
   m_ObjectHideFlags: 0

@@ -13,7 +13,7 @@ namespace MergeBlast
         private const float DestroyDuration = 0.35f;
         private const int DestroyParticleCount = 10;
 
-        private enum Effect { Merge, Overload, BallDestroy }
+        private enum Effect { Merge, Overload, BallDestroy, BombBlast, BombTimeout, Ricochet }
 
         [SerializeField] private FeedbackConfig _config;
         [SerializeField] private PortraitLayout _layout;
@@ -48,6 +48,30 @@ namespace MergeBlast
         {
             if (isActiveAndEnabled)
                 CreatePulse(center, tier.Radius * 2.25f, tier.Color, Effect.Merge);
+        }
+
+        internal void PlayBomb(Vector2 center, float ballRadius, bool timedOut)
+        {
+            if (!isActiveAndEnabled)
+                return;
+
+            Color accent = new Color32(255, 64, 93, 255);
+            float radius = timedOut ? ballRadius * 2f : _layout.ArenaBounds.width * 0.68f;
+            Pulse pulse = CreatePulse(center, radius, accent, timedOut ? Effect.BombTimeout : Effect.BombBlast);
+            if (timedOut)
+            {
+                Rect arena = _layout.ArenaBounds;
+                var position = new Vector3(Mathf.Clamp(center.x, arena.xMin + 1.15f, arena.xMax - 1.15f),
+                    Mathf.Clamp(center.y + ballRadius, arena.yMin + 0.45f, arena.yMax - 0.45f));
+                pulse.Label = CreateLabel(pulse.Ring.transform.parent, "Missed bomb", position, "MISSED",
+                    accent, 3.5f, new Vector2(2.3f, 0.65f));
+            }
+        }
+
+        internal void PlayRicochet(Vector2 impact, Color color)
+        {
+            if (isActiveAndEnabled)
+                CreatePulse(impact, 0.33f, color, Effect.Ricochet);
         }
 
         internal void PlayBallDestroy(Vector2 center, BallConfig.Tier tier)
@@ -136,7 +160,14 @@ namespace MergeBlast
 
         private Pulse CreatePulse(Vector2 center, float radius, Color color, Effect kind)
         {
-            var root = new GameObject(kind == Effect.Overload ? "Overload feedback" : "Merge feedback");
+            var root = new GameObject(kind switch
+            {
+                Effect.Overload => "Overload feedback",
+                Effect.BombBlast => "Bomb detonation",
+                Effect.BombTimeout => "Bomb timeout",
+                Effect.Ricochet => "Ricochet flash",
+                _ => "Merge feedback"
+            });
             root.transform.SetParent(transform, false);
             root.transform.position = center;
             var ring = new GameObject("Shockwave").AddComponent<LineRenderer>();
@@ -194,6 +225,8 @@ namespace MergeBlast
                 {
                     Effect.Overload => OverloadDuration,
                     Effect.BallDestroy => DestroyDuration,
+                    Effect.BombBlast or Effect.BombTimeout => 0.42f,
+                    Effect.Ricochet => 0.13f,
                     _ => MergeDuration
                 };
                 if (age < duration)
@@ -211,6 +244,20 @@ namespace MergeBlast
             if (pulse.Kind == Effect.BallDestroy)
             {
                 AnimateBallDestroy(pulse, progress);
+                return;
+            }
+
+            if (pulse.Kind is Effect.BombBlast or Effect.BombTimeout or Effect.Ricochet)
+            {
+                bool shrinking = pulse.Kind == Effect.BombTimeout;
+                float accentRadius = pulse.Radius * Mathf.Lerp(shrinking ? 1f : 0.15f, shrinking ? 0.2f : 1f, progress);
+                pulse.Ring.transform.localScale = new Vector3(accentRadius, accentRadius, 1f);
+                pulse.Ring.widthMultiplier = Mathf.Lerp(pulse.Kind == Effect.BombBlast ? 0.21f : 0.095f, 0.02f, progress);
+                Color accent = Color.Lerp(Color.white, pulse.Color, Mathf.Min(1f, 0.4f + progress * 2f));
+                accent.a = 1f - progress;
+                pulse.Ring.startColor = pulse.Ring.endColor = accent;
+                if (pulse.Label != null)
+                    pulse.Label.alpha = 1f - Mathf.InverseLerp(0.55f, 1f, progress);
                 return;
             }
 

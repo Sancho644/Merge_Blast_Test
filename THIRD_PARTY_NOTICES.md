@@ -15,3 +15,7 @@ Colored Spheres by athile. The [four imported sprites](Assets/_Project/Art/Color
 ## Kenney Particle Pack
 
 The project uses [spark_01.png](Assets/_Project/Art/Particles/spark_01.png) from Kenney's Particle Pack under CC0 1.0 Universal. [Original release and license declaration](https://kenney.nl/assets/particle-pack) · [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)
+
+## Animated Orb
+
+The project uses the [six red animation frames](Assets/_Project/Art/BombOrb) of PowerUP Animated Orb, created by Joseph Crown and released under CC0 1.0 Universal. [Original release and license declaration](https://opengameart.org/content/powerup-animated-orb) · [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)

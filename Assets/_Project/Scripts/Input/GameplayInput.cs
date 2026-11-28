@@ -11,12 +11,19 @@ namespace MergeBlast
     {
         [SerializeField, Min(0f)] private float _dragThresholdDp = 20f;
         [SerializeField, Min(1f)] private float _referenceWidth = 1080f;
+        [SerializeField] private Camera _camera;
+        [SerializeField] private LayerMask _bombMask;
+
+        private const double TapDuration = 0.25;
 
         private readonly List<RaycastResult> _uiHits = new();
         private TouchControl _touch;
         private Mouse _mouse;
         private int _touchId;
         private Vector2 _lastPosition;
+        private Vector2 _pressedAt;
+        private double _pressedTime;
+        private BombBall _pressedBomb;
         private bool _dragging;
         private bool _acceptInput;
 
@@ -33,16 +40,23 @@ namespace MergeBlast
             if (!_acceptInput)
                 return;
 
-            if (_touch != null && _touch.device.added && _touch.press.isPressed &&
-                _touch.touchId.ReadValue() == _touchId)
+            if (_touch != null && _touch.device.added && _touch.touchId.ReadValue() == _touchId)
             {
-                ReadDrag(_touch.position.ReadValue());
+                Vector2 position = _touch.position.ReadValue();
+                if (_touch.press.isPressed)
+                    ReadDrag(position);
+                else
+                    EndPointer(position, _touch.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended);
                 return;
             }
 
-            if (_mouse != null && _mouse.added && _mouse.leftButton.isPressed)
+            if (_mouse != null && _mouse.added)
             {
-                ReadDrag(_mouse.position.ReadValue());
+                Vector2 position = _mouse.position.ReadValue();
+                if (_mouse.leftButton.isPressed)
+                    ReadDrag(position);
+                else
+                    EndPointer(position, _mouse.leftButton.wasReleasedThisFrame);
                 return;
             }
 
@@ -73,18 +87,47 @@ namespace MergeBlast
 
         private bool BeginPointer(Vector2 position)
         {
-            var events = EventSystem.current;
-            if (events != null)
-            {
-                events.RaycastAll(new PointerEventData(events) { position = position }, _uiHits);
-                bool overUi = _uiHits.Count > 0;
-                _uiHits.Clear();
-                if (overUi)
-                    return false;
-            }
+            if (IsOverUi(position))
+                return false;
 
-            _lastPosition = position;
+            _lastPosition = _pressedAt = position;
+            _pressedTime = Time.unscaledTimeAsDouble;
+            if (_camera && _camera.pixelRect.Contains(position))
+            {
+                var hit = Physics2D.OverlapPoint(_camera.ScreenToWorldPoint(position), _bombMask);
+                if (hit)
+                    hit.TryGetComponent(out _pressedBomb);
+            }
             return true;
+        }
+
+        private void EndPointer(Vector2 position, bool released)
+        {
+            var bomb = _pressedBomb;
+            bool tap = released && !_dragging && bomb && Time.unscaledTimeAsDouble - _pressedTime <= TapDuration &&
+                (position - _pressedAt).sqrMagnitude <= DragThresholdSquared() && !IsOverUi(position);
+            ResetPointer();
+            if (tap)
+                bomb.TryDetonate();
+        }
+
+        private bool IsOverUi(Vector2 position)
+        {
+            var events = EventSystem.current;
+            if (events == null)
+                return false;
+
+            events.RaycastAll(new PointerEventData(events) { position = position }, _uiHits);
+            bool overUi = _uiHits.Count > 0;
+            _uiHits.Clear();
+            return overUi;
+        }
+
+        private float DragThresholdSquared()
+        {
+            float pixelsPerDp = Screen.dpi > 0f ? Screen.dpi / 160f : Screen.width / _referenceWidth;
+            float threshold = _dragThresholdDp * pixelsPerDp;
+            return threshold * threshold;
         }
 
         private void ReadDrag(Vector2 position)
@@ -92,9 +135,7 @@ namespace MergeBlast
             Vector2 delta = position - _lastPosition;
             if (!_dragging)
             {
-                float pixelsPerDp = Screen.dpi > 0f ? Screen.dpi / 160f : Screen.width / _referenceWidth;
-                float threshold = _dragThresholdDp * pixelsPerDp;
-                if (delta.sqrMagnitude < threshold * threshold)
+                if (delta.sqrMagnitude < DragThresholdSquared())
                     return;
 
                 _dragging = true;
@@ -118,6 +159,7 @@ namespace MergeBlast
             _touch = null;
             _mouse = null;
             _dragging = false;
+            _pressedBomb = null;
         }
     }
 }
