@@ -67,3 +67,7 @@ CC0: https://creativecommons.org/publicdomain/zero/1.0/ . Сохранить п�
 ## 6. Импорт P2.1
 
 - Для предварительного Ball Destroy импортирован один `PNG (Transparent)/spark_01.png` из локального `_SourceAssets/Graphics/` в `Assets/_Project/Art/Particles/`. SHA-256 файла совпал с исходником в официальном архиве. Настройки Unity — одиночный Sprite, прозрачность alpha, без mipmaps, максимальный размер 256 px. [Kenney Particle Pack](https://kenney.nl/assets/particle-pack) · [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
+
+## 7. Импорт P3
+
+- В `Assets/_Project/Art/BombOrb/` добавлены шесть кадров `Spnning Orb/Red/frame {1..6}.png`. Хеши SHA-256 совпали с архивом автора Joseph Crown. Импорт настроен как Sprite Single с прозрачностью, без mipmaps, максимум 512 px. [Animated Orb, CC0](https://opengameart.org/content/powerup-animated-orb) · [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)

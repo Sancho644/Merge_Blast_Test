@@ -17,9 +17,9 @@ namespace MergeBlast
 
         public bool IsInvulnerableAt(float time) => IsActive && time < _invulnerableUntil;
 
-        public bool TryLoseHeart(float time)
+        public bool TryLoseHeart(float time, bool ignoreInvulnerability = false)
         {
-            if (!IsActive || IsInvulnerableAt(time))
+            if (!IsActive || (!ignoreInvulnerability && IsInvulnerableAt(time)))
                 return false;
 
             Hearts--;

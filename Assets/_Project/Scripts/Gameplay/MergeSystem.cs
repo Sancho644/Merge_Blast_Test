@@ -11,6 +11,7 @@ namespace MergeBlast
         [SerializeField] private MergeFeedback _feedback;
 
         private readonly Queue<Request> _pending = new();
+        private readonly List<(Ball First, Ball Second)> _waitingContacts = new();
 
         private readonly struct Request
         {
@@ -35,20 +36,64 @@ namespace MergeBlast
         internal void TryQueue(Ball first, Ball second)
         {
             BattleSession session = _spawner.Session;
-            if (!isActiveAndEnabled || session?.IsActive != true || first == second ||
-                first.Session != session || second.Session != session || !first.CanMerge || !second.CanMerge ||
-                first.Nominal != second.Nominal || !_config.TryGetTier(first.Nominal * 2, out var tier))
+            if (!TryGetMergeTier(first, second, session, out var tier))
                 return;
 
+            if (first.CanMerge && second.CanMerge)
+            {
+                Reserve(first, second, tier);
+                return;
+            }
+
+            foreach (var contact in _waitingContacts)
+            {
+                if ((contact.First == first && contact.Second == second) ||
+                    (contact.First == second && contact.Second == first))
+                    return;
+            }
+            _waitingContacts.Add((first, second));
+        }
+
+        private bool TryGetMergeTier(Ball first, Ball second, BattleSession session, out BallConfig.Tier tier)
+        {
+            tier = default;
+            return isActiveAndEnabled && session?.IsActive == true && first && second && first != second &&
+                first.Session == session && second.Session == session && first.IsActive && second.IsActive &&
+                first.Nominal == second.Nominal && _config.TryGetTier(first.Nominal * 2, out tier);
+        }
+
+        private void Reserve(Ball first, Ball second, BallConfig.Tier tier)
+        {
             // Both transitions occur on the main thread before any other collision callback can claim either ball.
             first.ReserveForMerge();
             second.ReserveForMerge();
             _pending.Enqueue(new Request(first, second, tier, _config.MergeUpwardImpulse));
         }
 
+        private void RetryWaitingContacts(BattleSession session)
+        {
+            // Unity stops sending OnCollisionStay2D while both bodies sleep, even if contact persists.
+            for (int i = 0; i < _waitingContacts.Count; i++)
+            {
+                var (first, second) = _waitingContacts[i];
+                if (TryGetMergeTier(first, second, session, out var tier) && first.IsTouching(second))
+                {
+                    if (!first.CanMerge || !second.CanMerge)
+                        continue;
+
+                    Reserve(first, second, tier);
+                }
+
+                _waitingContacts.RemoveAt(i--);
+            }
+        }
+
         internal void ResolvePending(BattleSession session)
         {
             // Update runs after the physics callbacks, so all collider and object changes happen here.
+            if (session.IsActive && session == _spawner.Session)
+                RetryWaitingContacts(session);
+
             while (session.IsActive && session == _spawner.Session && _pending.TryDequeue(out var request))
             {
                 var first = request.First;
@@ -69,6 +114,10 @@ namespace MergeBlast
             }
         }
 
-        internal void Clear() => _pending.Clear();
+        internal void Clear()
+        {
+            _waitingContacts.Clear();
+            _pending.Clear();
+        }
     }
 }
