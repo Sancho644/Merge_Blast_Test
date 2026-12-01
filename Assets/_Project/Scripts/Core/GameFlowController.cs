@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,7 +14,6 @@ namespace MergeBlast
         [SerializeField] private ProgressionConfig _config;
         [SerializeField] private DifficultyConfig _difficulty;
         [SerializeField] private Button _fireRateUpgrade;
-        [SerializeField] private TextMeshProUGUI _fireRateOffer;
         [SerializeField] private CannonAppearance _appearance;
         [SerializeField] private BattleHud _battleHud;
         [SerializeField] private GameObject _startScreen;
@@ -28,11 +26,8 @@ namespace MergeBlast
         [SerializeField] private Button _cannonUpgrade;
         [SerializeField] private Button _ricochetUpgrade;
         [SerializeField] private StartPresentation _startPresentation;
-        [SerializeField] private TextMeshProUGUI _resultTitle;
-        [SerializeField] private TextMeshProUGUI _resultSummary;
-        [SerializeField] private TextMeshProUGUI _metaProgress;
-        [SerializeField] private TextMeshProUGUI _cannonOffer;
-        [SerializeField] private TextMeshProUGUI _ricochetOffer;
+        [SerializeField] private ResultsPresentation _resultsPresentation;
+        [SerializeField] private MetaPresentation _metaPresentation;
 
         private PlayerProgression _progress;
         private bool _firstBattle = true;
@@ -105,11 +100,7 @@ namespace MergeBlast
                 return;
 
             LastResult = result;
-            _resultTitle.SetText(result.Outcome == BattleOutcome.Victory ? "VICTORY" : "DEFEAT");
-            _resultSummary.SetText(
-                $"SURVIVED  {FormatTime(result.SurvivalTime)}\n" +
-                $"BATTLE COINS  {result.EarnedCoins}\nVICTORY BONUS  {result.VictoryBonus}");
-            _arcade.ShowResult(result);
+            _resultsPresentation.Present(result);
             Show(Page.Results);
             GameAudio.Play(result.Outcome == BattleOutcome.Victory ? GameAudio.Cue.Victory : GameAudio.Cue.Defeat);
         }
@@ -133,7 +124,7 @@ namespace MergeBlast
             RefreshMeta();
             GameAudio.Play(GameAudio.Cue.Click);
             GameAudio.Play(GameAudio.Cue.Purchase);
-            _arcade.ConfirmPurchase(_cannonOffer);
+            _metaPresentation.ConfirmPurchase(MetaPresentation.Track.Damage);
         }
 
         private void BuyFireRate()
@@ -143,7 +134,7 @@ namespace MergeBlast
                 RefreshMeta();
                 GameAudio.Play(GameAudio.Cue.Click);
                 GameAudio.Play(GameAudio.Cue.Purchase);
-                _arcade.ConfirmPurchase(_fireRateOffer);
+                _metaPresentation.ConfirmPurchase(MetaPresentation.Track.FireRate);
             }
         }
 
@@ -154,48 +145,14 @@ namespace MergeBlast
                 RefreshMeta();
                 GameAudio.Play(GameAudio.Cue.Click);
                 GameAudio.Play(GameAudio.Cue.Purchase);
-                _arcade.ConfirmPurchase(_ricochetOffer);
+                _metaPresentation.ConfirmPurchase(MetaPresentation.Track.Ricochet);
             }
         }
 
-        private void RefreshMeta()
-        {
-            var cannon = _progress.Cannon;
-            _arcade.ShowMeta(_progress);
-            _metaProgress.SetText($"T{cannon.Level}  /  {_config.CannonLevels.Count}\n<color=#00D9FF>NEXT WAVE  {NextDifficultyLevel}</color>");
-            var cannonState = _progress.CannonState;
-            _cannonOffer.SetText(_progress.NextCannon is { } next ?
-                $"T{cannon.Level}  ·  {cannon.Damage} <color=#32E6A1> > {next.Damage}</color> DMG\n{next.UpgradeCost} COINS  ·  {Describe(cannonState)}" :
-                $"T{cannon.Level}  ·  {cannon.Damage} DMG\nMAX");
-            _cannonUpgrade.interactable = cannonState == PlayerProgression.PurchaseState.Affordable;
-            var fireRateState = _progress.FireRateState;
-            string currentRate = _progress.FireRate.ShotsPerSecond.ToString("0.#", CultureInfo.InvariantCulture);
-            string rateDescription = _progress.NextFireRate is { } rate ?
-                $"L{FireRateLevel}  ·  {currentRate} <color=#00D9FF> > {rate.ShotsPerSecond.ToString("0.#", CultureInfo.InvariantCulture)}</color>/s\n{rate.UpgradeCost} COINS  ·  {Describe(fireRateState)}" :
-                $"L{FireRateLevel}  ·  {currentRate}/s\nMAX";
-            _fireRateOffer.SetText(rateDescription);
-            _fireRateUpgrade.interactable = fireRateState == PlayerProgression.PurchaseState.Affordable;
-            var ricochetState = _progress.RicochetState;
-            _ricochetOffer.SetText(_progress.NextRicochet is { } bounce ?
-                $"{RicochetLevel} <color=#AA60FF> > {bounce.Level}</color>  ·  CANNON T{bounce.RequiredCannonLevel}\n{bounce.Price} COINS  ·  {Describe(ricochetState)}" :
-                $"{RicochetLevel} REFLECTIONS\nMAX");
-            _ricochetUpgrade.interactable = ricochetState == PlayerProgression.PurchaseState.Affordable;
-        }
-
-        private static string Describe(PlayerProgression.PurchaseState state) => state switch
-        {
-            PlayerProgression.PurchaseState.Affordable => "Affordable",
-            PlayerProgression.PurchaseState.NotEnoughCoins => "Not enough coins",
-            PlayerProgression.PurchaseState.Locked => "Locked",
-            _ => "MAX"
-        };
+        private void RefreshMeta() => _metaPresentation.Show(_progress, NextDifficultyLevel);
 
         private void Show(Page page)
         {
-            if (CurrentPage == Page.Results && page != Page.Results)
-                _arcade.LeaveResults();
-            if (CurrentPage == Page.Meta && page != Page.Meta)
-                _arcade.ClearPurchase();
             if (page == Page.Start)
             {
                 _startPresentation.ShowProgress(CannonLevel, Wallet);
