@@ -108,6 +108,7 @@ namespace MergeBlast
                     _overload.Detonate(session, request.Position, request.Tier);
                 else
                 {
+                    session.RecordMerge();
                     _spawner.SpawnMerged(request.Tier, request.Position, request.Velocity, request.HitPoints);
                     _feedback.PlayMerge(request.Position, request.Tier);
                 }

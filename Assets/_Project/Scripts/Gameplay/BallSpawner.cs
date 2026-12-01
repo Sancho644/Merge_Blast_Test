@@ -26,6 +26,7 @@ namespace MergeBlast
         private readonly ContactFilter2D _firstPairOccupancy = new() { useTriggers = true };
         private ContactFilter2D _occupancy;
         private PhysicsMaterial2D _material;
+        private DifficultyConfig.Tier _difficulty;
         private float _spawnProgress;
         private double _lastWaveSpawnAt = double.NegativeInfinity;
         // Restart starts a new interval without reopening a frame that already spawned a ball.
@@ -69,13 +70,13 @@ namespace MergeBlast
             if (Session?.IsActive != true)
                 return;
 
-            if (ActiveCount >= _wave.MaxActive)
+            if (ActiveCount >= _difficulty.MaxActiveBalls)
             {
                 _spawnProgress = 0f;
                 return;
             }
 
-            _spawnProgress += _wave.SpawnRateAt((float)elapsed) * step;
+            _spawnProgress += _wave.SpawnRateAt((float)elapsed) * _difficulty.SpawnRateMultiplier * step;
             if (!CanSpawnWaveBall)
             {
                 _spawnProgress = Mathf.Min(_spawnProgress, 1f);
@@ -109,7 +110,11 @@ namespace MergeBlast
                 TrySpawn(tier);
         }
 
-        internal void BeginBattle(BattleSession session) => Session = session;
+        internal void BeginBattle(BattleSession session, DifficultyConfig.Tier difficulty)
+        {
+            Session = session;
+            _difficulty = difficulty;
+        }
 
         public void Clear()
         {
@@ -173,7 +178,8 @@ namespace MergeBlast
 
             if (_firstPairBall)
             {
-                if (!TrySpawnSecond(tier, bounds, (float)(elapsed - _firstPairStartedAt)))
+                double delay = elapsed - _firstPairStartedAt;
+                if (delay < _wave.FirstPairMinSpawnInterval || !TrySpawnSecond(tier, bounds, (float)delay))
                     return false;
 
                 _firstPairResolved = true;
@@ -181,7 +187,7 @@ namespace MergeBlast
                 return true;
             }
 
-            if (ActiveCount > _wave.MaxActive - 2 || elapsed + _wave.MinSpawnInterval > window.y)
+            if (ActiveCount > _difficulty.MaxActiveBalls - 2 || elapsed + _wave.FirstPairMinSpawnInterval > window.y)
                 return false;
 
             for (int i = 0; i < 2; i++)
@@ -324,8 +330,8 @@ namespace MergeBlast
             Physics2D.OverlapCircle(position, radius, filter, _overlaps) == 0;
 
         private bool CanSpawnWaveBall =>
-            Session?.IsActive == true && ActiveCount < _wave.MaxActive && Time.frameCount != _lastWaveSpawnFrame &&
-            Time.timeAsDouble - _lastWaveSpawnAt >= _wave.MinSpawnInterval;
+            Session?.IsActive == true && ActiveCount < _difficulty.MaxActiveBalls && Time.frameCount != _lastWaveSpawnFrame &&
+            Time.timeAsDouble - _lastWaveSpawnAt >= _difficulty.MinSpawnInterval;
 
         private Ball TrySpawnWaveBall(BallConfig.Tier tier, Vector2 position, Vector2 velocity,
             Ball.Kind kind = Ball.Kind.Normal)
@@ -342,7 +348,7 @@ namespace MergeBlast
         {
             _lastWaveSpawnAt = Time.timeAsDouble;
             _lastWaveSpawnFrame = Time.frameCount;
-            if (ActiveCount >= _wave.MaxActive)
+            if (ActiveCount >= _difficulty.MaxActiveBalls)
                 _spawnProgress = 0f;
         }
 
@@ -356,7 +362,7 @@ namespace MergeBlast
             _active.Add(ball);
             if (kind == Ball.Kind.Shield)
                 _activeShields++;
-            if (ActiveCount >= _wave.MaxActive)
+            if (ActiveCount >= _difficulty.MaxActiveBalls)
                 _spawnProgress = 0f;
             ball.Removed += OnBallRemoved;
             return ball;

@@ -69,7 +69,7 @@ namespace MergeBlast
 
         public bool TryDetonate()
         {
-            if (!isActiveAndEnabled || State != Outcome.Active || Session?.IsActive != true)
+            if (!isActiveAndEnabled || State != Outcome.Active || Session?.IsActive != true || Session.IsSuspended)
                 return false;
 
             // The deadline wins even when input Update runs before this component's Update.
@@ -80,7 +80,7 @@ namespace MergeBlast
 
         private void Update()
         {
-            if (State != Outcome.Active || Session?.IsActive != true)
+            if (State != Outcome.Active || Session?.IsActive != true || Session.IsSuspended)
                 return;
 
             if (Time.timeAsDouble >= _deadline)

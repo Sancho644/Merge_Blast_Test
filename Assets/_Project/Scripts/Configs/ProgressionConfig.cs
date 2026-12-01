@@ -10,18 +10,29 @@ namespace MergeBlast
         public int Level;
         public int UpgradeCost;
         public int Damage;
-        public float FireRate;
         public int MaxAvailableBounces;
         public Sprite Visual;
 
-        public CannonLevelData(int level, int upgradeCost, int damage, float fireRate, int maxAvailableBounces)
+        public CannonLevelData(int level, int upgradeCost, int damage, int maxAvailableBounces)
         {
             Level = level;
             UpgradeCost = upgradeCost;
             Damage = damage;
-            FireRate = fireRate;
             MaxAvailableBounces = maxAvailableBounces;
             Visual = null;
+        }
+    }
+
+    [Serializable]
+    public struct FireRateLevelData
+    {
+        public float ShotsPerSecond;
+        public int UpgradeCost;
+
+        public FireRateLevelData(float shotsPerSecond, int upgradeCost)
+        {
+            ShotsPerSecond = shotsPerSecond;
+            UpgradeCost = upgradeCost;
         }
     }
 
@@ -45,25 +56,30 @@ namespace MergeBlast
     {
         [SerializeField] private CannonLevelData[] _cannonLevels =
         {
-            new(1, 0, 1, 4f, 0),
-            new(2, 50, 2, 4f, 0),
-            new(3, 75, 2, 4.5f, 1),
-            new(4, 100, 3, 4.5f, 1),
-            new(5, 125, 3, 5f, 1),
-            new(6, 150, 4, 5f, 2),
-            new(7, 175, 4, 5.5f, 2),
-            new(8, 200, 5, 5.5f, 2),
-            new(9, 250, 5, 6f, 3),
-            new(10, 300, 6, 6f, 3)
+            new(1, 0, 1, 0),
+            new(2, 50, 2, 0),
+            new(3, 75, 2, 0),
+            new(4, 100, 3, 0),
+            new(5, 125, 3, 1),
+            new(6, 150, 4, 1),
+            new(7, 175, 4, 1),
+            new(8, 200, 5, 1),
+            new(9, 250, 5, 1),
+            new(10, 300, 6, 2)
+        };
+        [SerializeField] private FireRateLevelData[] _fireRateLevels =
+        {
+            new(2.5f, 0), new(3f, 30), new(3.5f, 45), new(4f, 60), new(4.5f, 80),
+            new(5f, 100), new(5.5f, 125), new(6f, 150), new(6.5f, 200), new(7f, 250)
         };
         [SerializeField] private RicochetData[] _ricochetLevels =
         {
-            new(1, 3, 50),
-            new(2, 6, 100),
-            new(3, 9, 150)
+            new(1, 5, 50),
+            new(2, 10, 100)
         };
 
         public IReadOnlyList<CannonLevelData> CannonLevels => _cannonLevels;
+        public IReadOnlyList<FireRateLevelData> FireRateLevels => _fireRateLevels;
         public IReadOnlyList<RicochetData> RicochetLevels => _ricochetLevels;
     }
 }
