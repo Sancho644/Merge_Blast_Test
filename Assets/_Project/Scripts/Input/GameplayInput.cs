@@ -7,14 +7,13 @@ using UnityEngine.InputSystem.Controls;
 
 namespace MergeBlast
 {
-    public sealed class GameplayInput : MonoBehaviour
+    public sealed partial class GameplayInput : MonoBehaviour
     {
         [SerializeField, Min(0f)] private float _dragThresholdDp = 20f;
         [SerializeField, Min(1f)] private float _referenceWidth = 1080f;
         [SerializeField] private Camera _camera;
-        [SerializeField] private LayerMask _bombMask;
-
-        private const double TapDuration = 0.25;
+        [SerializeField] private BallSpawner _spawner;
+        [SerializeField] private bool _debugTapZone;
 
         private readonly List<RaycastResult> _uiHits = new();
         private TouchControl _touch;
@@ -24,6 +23,7 @@ namespace MergeBlast
         private Vector2 _pressedAt;
         private double _pressedTime;
         private BombBall _pressedBomb;
+        private TapResult _selectionResult;
         private bool _dragging;
         private bool _acceptInput;
 
@@ -31,8 +31,8 @@ namespace MergeBlast
 
         public void SetAcceptInput(bool acceptInput)
         {
+            CancelPointer(TapResult.BattleReset);
             _acceptInput = acceptInput;
-            ResetPointer();
         }
 
         private void Update()
@@ -60,7 +60,7 @@ namespace MergeBlast
                 return;
             }
 
-            ResetPointer();
+            CancelPointer(TapResult.PointerLost);
 
             var touchscreen = Touchscreen.current;
             if (touchscreen != null)
@@ -88,27 +88,56 @@ namespace MergeBlast
         private bool BeginPointer(Vector2 position)
         {
             if (IsOverUi(position))
+            {
+                TraceTap("down", position, null, TapResult.UiOnDown, 0d, Vector2.zero);
                 return false;
+            }
 
             _lastPosition = _pressedAt = position;
             _pressedTime = Time.unscaledTimeAsDouble;
-            if (_camera && _camera.pixelRect.Contains(position))
+            var bomb = _spawner.ActiveBomb;
+            if (!_camera || !_camera.pixelRect.Contains(position))
+                _selectionResult = TapResult.OutsideCamera;
+            else if (!bomb)
+                _selectionResult = TapResult.NoActiveBomb;
+            else if (!bomb.IsWithinTapZone(_camera.ScreenToWorldPoint(position)))
+                _selectionResult = TapResult.OutsideTapZone;
+            else
             {
-                var hit = Physics2D.OverlapPoint(_camera.ScreenToWorldPoint(position), _bombMask);
-                if (hit)
-                    hit.TryGetComponent(out _pressedBomb);
+                _pressedBomb = bomb;
+                _selectionResult = TapResult.Selected;
             }
+            TraceTap("down", position, _pressedBomb, _selectionResult, 0d, Vector2.zero);
             return true;
         }
 
         private void EndPointer(Vector2 position, bool released)
         {
             var bomb = _pressedBomb;
-            bool tap = released && !_dragging && bomb && Time.unscaledTimeAsDouble - _pressedTime <= TapDuration &&
-                (position - _pressedAt).sqrMagnitude <= DragThresholdSquared() && !IsOverUi(position);
+            double duration = Time.unscaledTimeAsDouble - _pressedTime;
+            Vector2 movement = position - _pressedAt;
+            TapResult result = ClassifyRelease(position, released, duration, movement);
             ResetPointer();
-            if (tap)
-                bomb.TryDetonate();
+            if (result == TapResult.Selected)
+                result = bomb.TryDetonate() ? TapResult.Detonated : TapResult.BombTimedOut;
+            TraceTap("up", position, bomb, result, duration, movement);
+        }
+
+        private TapResult ClassifyRelease(Vector2 position, bool released, double duration, Vector2 movement)
+        {
+            if (!released)
+                return TapResult.PointerLost;
+            if (_dragging || (IsBombGesture && movement.sqrMagnitude > DragThresholdSquared()))
+                return TapResult.Swipe;
+            if (_selectionResult != TapResult.Selected)
+                return _selectionResult;
+            if (_pressedBomb?.State == BombBall.Outcome.TimedOut)
+                return TapResult.BombTimedOut;
+            if (!_pressedBomb || _pressedBomb != _spawner.ActiveBomb)
+                return TapResult.TargetUnavailable;
+            if (duration > _spawner.BombTapDuration)
+                return TapResult.HeldTooLong;
+            return IsOverUi(position) ? TapResult.UiOnUp : TapResult.Selected;
         }
 
         private bool IsOverUi(Vector2 position)
@@ -123,10 +152,20 @@ namespace MergeBlast
             return overUi;
         }
 
-        private float DragThresholdSquared()
+        private bool IsBombGesture => _selectionResult == TapResult.Selected;
+
+        private float DragThresholdDp(bool bombGesture) =>
+            bombGesture ? _spawner.BombTapDragThresholdDp : _dragThresholdDp;
+
+        private float DragThresholdPixels(bool bombGesture)
         {
             float pixelsPerDp = Screen.dpi > 0f ? Screen.dpi / 160f : Screen.width / _referenceWidth;
-            float threshold = _dragThresholdDp * pixelsPerDp;
+            return DragThresholdDp(bombGesture) * pixelsPerDp;
+        }
+
+        private float DragThresholdSquared()
+        {
+            float threshold = DragThresholdPixels(IsBombGesture);
             return threshold * threshold;
         }
 
@@ -135,10 +174,28 @@ namespace MergeBlast
             Vector2 delta = position - _lastPosition;
             if (!_dragging)
             {
-                if (delta.sqrMagnitude < DragThresholdSquared())
+                bool bombGesture = IsBombGesture;
+                float distanceSquared = (position - _pressedAt).sqrMagnitude;
+                float thresholdSquared = DragThresholdSquared();
+                bool startsSwipe = bombGesture ? distanceSquared > thresholdSquared : distanceSquared >= thresholdSquared;
+                if (!startsSwipe)
+                {
+                    if (bombGesture)
+                        _lastPosition = position;
                     return;
+                }
 
                 _dragging = true;
+                if (bombGesture)
+                {
+                    // Skip the part of this movement segment that lies inside the tap dead zone.
+                    Vector2 previous = _lastPosition - _pressedAt;
+                    Vector2 direction = delta.normalized;
+                    float projection = Vector2.Dot(previous, direction);
+                    float radiusRemainder = Mathf.Max(0f, thresholdSquared - previous.sqrMagnitude);
+                    float insideDistance = Mathf.Sqrt(projection * projection + radiusRemainder) - projection;
+                    delta = direction * Mathf.Max(0f, delta.magnitude - insideDistance);
+                }
             }
 
             _lastPosition = position;
@@ -149,10 +206,29 @@ namespace MergeBlast
         private void OnApplicationFocus(bool focused)
         {
             if (!focused)
-                ResetPointer();
+                CancelPointer(TapResult.FocusLost);
         }
 
-        private void OnDisable() => ResetPointer();
+        private void OnDisable()
+        {
+            CancelPointer(TapResult.Disabled);
+            ClearTapDebugVisual();
+        }
+
+        private void CancelPointer(TapResult reason)
+        {
+            if (_debugTapZone && (_touch != null || _mouse != null))
+            {
+                Vector2 position = _lastPosition;
+                if (_touch != null && _touch.device.added)
+                    position = _touch.position.ReadValue();
+                else if (_mouse != null && _mouse.added)
+                    position = _mouse.position.ReadValue();
+                TraceTap("cancel", position, _pressedBomb, reason,
+                    Time.unscaledTimeAsDouble - _pressedTime, position - _pressedAt);
+            }
+            ResetPointer();
+        }
 
         private void ResetPointer()
         {

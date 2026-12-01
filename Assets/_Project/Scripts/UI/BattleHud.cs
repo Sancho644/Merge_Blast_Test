@@ -9,6 +9,7 @@ namespace MergeBlast
         [SerializeField] private BattleController _battle;
         [SerializeField] private TextMeshProUGUI _lives;
         [SerializeField] private TextMeshProUGUI _coins;
+        [SerializeField] private TextMeshProUGUI _shieldCharges;
         [SerializeField] private GameObject _defeat;
         [SerializeField] private Button _restart;
         [SerializeField] private Image _damageFlash;
@@ -82,6 +83,7 @@ namespace MergeBlast
             _shownHearts = session.Hearts;
             _lives.SetText("{0}", session.Hearts);
             _coins.SetText("{0}", session.EarnedCoins);
+            _shieldCharges.SetText("SHIELD  {0}", session.ShieldCharges);
             _defeat.SetActive(!session.IsActive);
         }
 

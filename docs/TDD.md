@@ -47,7 +47,7 @@ Reference 1080×1920, CanvasScaler Scale With Screen Size, safe area. Грани
 |---|---|
 | GameController | Start/Battle/Results/Meta, переходы, единственная точка начала и завершения боя |
 | BattleController | Сессия, запуск/остановка систем, очистка runtime, фиксация результата, награда |
-| BattleSession | Данные: RemainingTime, Hearts, EarnedCoins, counts, ended; не хранит ссылки на UI |
+| BattleSession | Данные: RemainingTime, Hearts, ShieldCharges, EarnedCoins, counts, ended; не хранит ссылки на UI |
 | GameplayInput | Один активный pointer, классификация tap/drag, mouse/touch, UI exclusion |
 | CannonController | Kinematic Rigidbody2D, MovePosition, ограничение, контакты, invulnerability |
 | CannonShooter | Cooldown автострельбы, снапшот damage/fireRate/bounces на начало боя, spawn projectile |
@@ -58,6 +58,7 @@ Reference 1080×1920, CanvasScaler Scale With Screen Size, safe area. Грани
 | MergeSystem | Атомарное резервирование и обработка очереди пар текущей BattleSession |
 | OverloadSystem | Снимок шаров, урон в радиусе, отдельный бонус за перегрузку |
 | MergeFeedback | Временные визуальные эффекты Merge / Overload, shake, управление временем эффекта |
+| ShieldView | Сегменты брони и поля, эффекты получения, поглощения и разрушения щита |
 | ProgressionService | PlayerProgress, цены, проверка и атомарная покупка, WalletChanged |
 | UIController | Экраны, подписки, кнопки, обновления, safe area |
 | FeedbackService | VFX, SFX, shake, timeScale, анимации; не определяет правила |
@@ -82,7 +83,7 @@ Start → Battle → Results → Meta → Battle; Results → Battle для quic
 | Bomb | — | ✓ | — | — | ✓ |
 | Projectile | — | — | — | — | — |
 | Boundary | — | ✓ | ✓ | — | — |
-Cannon ограничивается кодом. Снаряд query mask Ball/Boundary; input query mask Bomb. Для cast исключить triggers; отдельный фильтр hit test для бомбы. Динамические шары использовать continuous detection при необходимости; sweep projectile не требует CCD Rigidbody. Не смешивать два подхода.
+Cannon ограничивается кодом. Снаряд использует query mask Ball/Boundary и исключает триггеры. Цель тапа выбирается из текущей сессии по визуальному кругу вокруг бомбы. Динамические шары используют continuous detection при необходимости. Sweep снаряда не требует CCD Rigidbody.
 
 ## 6. Рикошеты — алгоритм
 На создание передать damage, speed, direction, remainingBounces, lifetime. В FixedUpdate: budget = speed * fixedDeltaTime (игровое время). CircleCast вдоль direction на budget. Без hit — переместить на budget. При hit выбрать ближайший допустимый контакт, сохранить normal и point/centroid до урона; переместить центр к centroid с небольшим skin наружу. При Ball нанести damage ровно один раз. Если remainingBounces == 0 — удалить пулю. Иначе decrement, direction = Vector2.Reflect(direction, normal).normalized, продолжить с остатком budget. Угол нормали и повторные контакты обрабатывать с проверкой dot(direction, normal), нулевой дистанции и небольшим skin; ограничить число итераций на шаг (например 6–8). Сохранять оставшуюся дистанцию только в рамках текущего шага; не разгонять пулю. Срок жизни 6 сек независимо от числа рикошетов. В углу один геометрический контакт обрабатывается за раз, не удваивать расход из-за overlap. Уничтожение шара не должно лишать нормали. Визуальный след очищать при повторном использовании. Если нужен пул объектов, внедрять только при измеренной проблеме.
@@ -98,20 +99,24 @@ BallSpawner проверяет MinSpawnInterval и номер кадра в об
 
 Смертельный урон от Projectile передаёт в MergeFeedback позицию Rigidbody2D и tier до завершения удаления. Коллайдер выключается сразу. Отдельный визуальный объект живёт 0,35 сек реального времени. Урон Overload использует обычный путь наград без отдельного Ball Destroy. BattleController очищает эффекты при Restart и завершении боя.
 
-BombBall хранит дедлайн в игровом Time.timeAsDouble. Радиальная дуга показывает отношение оставшегося времени к длительности. GameplayInput запоминает цель при нажатии, а при отпускании проверяет длительность, порог перемещения и перекрытие UI. Свайп продолжает двигать пушку. При достижении дедлайна выигрывает TimedOut, даже если обработчик отпускания вызван раньше Update бомбы. Атомарный переход выключает коллайдер и передаёт исход BattleController. PlayerDetonated начисляет награду за бомбу и наносит урон по снимку обычных шаров текущей сессии. TimedOut снимает одно сердце через TryLoseHeart с ignoreInvulnerability. При завершении сессии и Restart бомба удаляется без награды и штрафа.
+BombBall хранит дедлайн в игровом Time.timeAsDouble. Радиальная дуга показывает отношение оставшегося времени к длительности. При нажатии GameplayInput проверяет UI и запрашивает активную бомбу текущей сессии у BallSpawner. Радиус hit test равен физическому радиусу, умноженному на BombConfig.TapRadiusMultiplier (1,75), с центром в видимом Transform. При отпускании проверяются прежний порог смещения, UI, живость сохранённой цели и её принадлежность текущей сессии. BombConfig.TapDuration задаёт максимальную длительность 0,4 сек по Time.unscaledTimeAsDouble. Положение бомбы при отпускании на решение не влияет. Свайп продолжает двигать пушку. При достижении дедлайна выигрывает TimedOut, даже если обработчик отпускания вызван раньше Update бомбы. Атомарный переход выключает коллайдер и передаёт исход BattleController. PlayerDetonated начисляет награду за бомбу и наносит урон по снимку обычных и Shield-шаров текущей сессии. TimedOut снимает одно сердце через TryLoseHeart с ignoreInvulnerability. При завершении сессии и Restart бомба удаляется без награды и штрафа.
+
+Для жеста, начатого на выбранной бомбе, GameplayInput использует BombConfig.BombTapDragThresholdDp (125 dp). Для остальных жестов сохраняется порог 20 dp. Перевод в пиксели использует `dp × Screen.dpi / 160`. Если DPI недоступен, используется `dp × Screen.width / 1080`. Первое движение пушки при свайпе с бомбы учитывает только часть сегмента за границей порога. Дальше применяется обычное относительное смещение между кадрами, даже если указатель вернулся внутрь порога.
+
+Отладочный флаг Debug Tap Zone в Inspector компонента GameplayInput по умолчанию выключен. При включении в Game View рисуется круг с фактическим радиусом вокруг интерполированного визуального центра. Круг состоит из LineRenderer без коллайдера и UI. Console получает записи `[BombTap]` с координатами, двумя центрами бомбы, расстоянием, радиусом, длительностью, смещением, идентификатором цели, исходом жеста, его типом и порогом в dp и пикселях.
 
 BallSpawner может заменить обычный запрос бомбой по BombConfig. Общий интервал, ограничение кадра и общий лимит действуют на оба типа. Контролируемая пара 16 проходит по пути обычных шаров. BombBall использует слой Bomb и отдельный Rigidbody2D prefab. Overload и Projectile его игнорируют.
 
-### 7.1 Shield Ball & Energy Shield — план P3.1
+### 7.1 Shield Ball & Energy Shield — P3.1
 
-- Переиспользовать Ball, физику и текущий путь награды для Shield Ball. Типы Normal, Shield и Bomb разграничивают правила Merge, попадания и тап. Shield Ball сохраняет состояния Active → Removed. Ветка Reserved принадлежит обычным парам Merge.
-- BallSpawner проверяет ShieldConfig, игровой таймер, наличие активного Shield Ball и общий лимит до выбора замены обычного спавна. Успешное создание использует общий интервал. Дедлайн Shield Ball обновляется после успешного создания. Завершение боя очищает объект и состояние спавна.
-- При первом переходе Shield Ball в Removed от смертельного игрового урона начислить обычную награду и восстановить два заряда в текущей BattleSession. Этот путь общий для снаряда, Overload и успешной бомбы. Despawn для очистки обходит выдачу защиты и монет.
+- Универсальный Ball хранит тип Normal или Shield. BombBall остаётся отдельным префабом. Условие допуска в Merge проверяет тип до записи ожидающего контакта. Shield использует исходный слой Ball, поэтому физика, снаряды и выборки Overload и бомбы переиспользуются.
+- Если контролируемая пара и Bomb не заняли запрос, спавнер проверяет ShieldConfig с вероятностью 8%, начиная с 20 сек. Shield Ball пользуется общими CanSpawnWaveBall и RecordWaveSpawn. Собственный cooldown начинается после создания, активные Shield Ball входят в общий лимит. Restart сбрасывает индивидуальный cooldown и счётчик.
+- При смертельном игровом уроне Ball передаёт позицию и награду через BallSpawner. BattleController проверяет текущую активную сессию, начисляет монеты и восстанавливает заряды. Despawn для очистки передаёт нулевую награду.
 - BattleSession хранит заряды, жизни и срок неуязвимости. При контакте BattleController сначала проверяет активность сессии и неуязвимость, затем расходует один заряд или снимает сердце. Принятый контакт запускает неуязвимость 1,5 сек и существующий отскок. Штраф пропущенной бомбы идёт напрямую в потерю сердца. Restart и конец боя очищают заряды и визуальные эффекты.
-- ShieldView и BattleHud отображают заряды. Система feedback показывает получение, поглощение и разрушение щита по событиям боя. Коллайдер пушки остаётся неизменным. Настраиваемые параметры будущего ShieldConfig заданы в GDD.
+- ShieldView рисует сегменты поля отдельно от мигающего визуала пушки. BattleHud показывает числовой остаток зарядов и включает красный отклик только при потере сердца. Осколки и кольца рисуются процедурно. Энергия использует существующий Kenney spark_01 и на каждом кадре пересчитывает цель по текущей позиции пушки. Временные эффекты используют неотмасштабированное время и очищаются при Restart. Коллайдер пушки остаётся прежним.
 
 ## 8. Конфигурации
-Конфигурации ScriptableObject включают BattleConfig (время, сердца, награда за победу, неуязвимость), BallConfig (номиналы, HP, радиус, графика, монеты, физика, SpawnMergeCooldown, MergeCooldown, Overload), CannonConfig (движение и параметры снаряда), ProgressionConfig (10 уровней пушки, 3 уровня рикошета), WaveConfig (фазы, кривая, окно пары 16, MaxActive, MinSpawnInterval), BombConfig (шанс, интервалы, таймер и номиналы) и FeedbackConfig (shake, замедление, pitch и длительности). Значения ассетов сохраняются при запуске боя.
+Конфигурации ScriptableObject включают BattleConfig (время, сердца, награда за победу, неуязвимость), BallConfig (номиналы, HP, радиус, графика, монеты, физика, SpawnMergeCooldown, MergeCooldown, Overload), CannonConfig (движение и параметры снаряда), ProgressionConfig (10 уровней пушки, 3 уровня рикошета), WaveConfig (фазы, кривая, окно пары 16, MaxActive, MinSpawnInterval), BombConfig (шанс, интервалы, таймер, номиналы, TapRadiusMultiplier, TapDuration и BombTapDragThresholdDp), ShieldConfig (номиналы, шанс, интервал, лимит и заряды) и FeedbackConfig (shake, замедление, pitch и длительности). Значения ассетов сохраняются при запуске боя.
 
 CannonLevelData: Level, UpgradeCost (цена достижения), Damage, FireRate, MaxAvailableBounces, Visual. PlayerProgress: Coins=0, CannonLevel=1, RicochetLevel=0. RicochetData: Level, RequiredCannonLevel, Price. При покупке проверять next level, max, деньги и prerequisite до изменения состояния. Характеристики и визуал из конфигов; только GDD определяет стартовые значения.
 

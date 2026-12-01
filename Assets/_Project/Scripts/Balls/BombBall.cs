@@ -32,6 +32,8 @@ namespace MergeBlast
         internal BattleSession Session { get; private set; }
         internal Vector2 Position => _body.position;
         internal float Radius { get; private set; }
+        internal Vector2 TapCenter => _visual.position;
+        internal float TapRadius { get; private set; }
         internal double Remaining => Math.Max(0d, _deadline - Time.timeAsDouble);
 
         internal void Initialize(BombConfig config, BallConfig physics, BallConfig.Tier tier, Collider2D floor,
@@ -44,6 +46,7 @@ namespace MergeBlast
             _resolved = resolved;
             Nominal = tier.Nominal;
             Radius = tier.Radius;
+            TapRadius = Radius * config.TapRadiusMultiplier;
             Session = session;
             State = Outcome.Active;
             _body.gravityScale = physics.GravityScale;
@@ -60,9 +63,13 @@ namespace MergeBlast
             _timer.startColor = _timer.endColor = Warning;
         }
 
+        internal bool IsWithinTapZone(Vector2 point) =>
+            isActiveAndEnabled && State == Outcome.Active && Session?.IsActive == true &&
+            (point - TapCenter).sqrMagnitude <= TapRadius * TapRadius;
+
         public bool TryDetonate()
         {
-            if (State != Outcome.Active || Session?.IsActive != true)
+            if (!isActiveAndEnabled || State != Outcome.Active || Session?.IsActive != true)
                 return false;
 
             // The deadline wins even when input Update runs before this component's Update.
