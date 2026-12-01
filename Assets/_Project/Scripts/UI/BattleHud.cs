@@ -14,6 +14,8 @@ namespace MergeBlast
         [SerializeField] private GameplayInput _input;
         [SerializeField] private TextMeshProUGUI _timer;
         [SerializeField] private Image _timeProgress;
+        [SerializeField] private Image[] _heartIcons;
+        [SerializeField] private Image[] _shieldSegments;
         [SerializeField] private TextMeshProUGUI _difficulty;
         [SerializeField] private GameObject _dragHint;
         [SerializeField] private GameObject _bombHint;
@@ -126,6 +128,10 @@ namespace MergeBlast
             }
 
             _shownHearts = session.Hearts;
+            for (int i = 0; i < _heartIcons.Length; i++)
+                _heartIcons[i].color = i < session.Hearts ? _damageColor : new Color32(82, 96, 120, 255);
+            for (int i = 0; i < _shieldSegments.Length; i++)
+                _shieldSegments[i].color = i < session.ShieldCharges ? new Color32(0, 217, 255, 255) : new Color32(82, 96, 120, 255);
             _lives.SetText("{0}", session.Hearts);
             _coins.SetText("{0}", session.EarnedCoins);
             _shieldCharges.SetText("SHIELD  {0}", session.ShieldCharges);
@@ -144,10 +150,14 @@ namespace MergeBlast
             float pulse = 1f - Mathf.Clamp01(_damageElapsed / _lifePulseDuration);
             _lives.color = Color.Lerp(_idleLifeColor, _damageColor, pulse);
             _lives.rectTransform.localScale = _idleLifeScale * Mathf.Lerp(1f, _lifePulseScale, pulse);
+            if (_shownHearts < _heartIcons.Length)
+                _heartIcons[_shownHearts].rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, _lifePulseScale, pulse);
         }
 
         private void StopDamageFeedback()
         {
+            foreach (var heart in _heartIcons)
+                heart.rectTransform.localScale = Vector3.one;
             _damageFeedbackActive = false;
             _damageElapsed = 0f;
             if (_damageFlash != null)

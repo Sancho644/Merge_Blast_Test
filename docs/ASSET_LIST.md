@@ -71,3 +71,44 @@ CC0: https://creativecommons.org/publicdomain/zero/1.0/ . Сохранить п�
 ## 7. Импорт P3
 
 - В `Assets/_Project/Art/BombOrb/` добавлены шесть кадров `Spnning Orb/Red/frame {1..6}.png`. Хеши SHA-256 совпали с архивом автора Joseph Crown. Импорт настроен как Sprite Single с прозрачностью, без mipmaps, максимум 512 px. [Animated Orb, CC0](https://opengameart.org/content/powerup-animated-orb) · [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
+
+## 8. Импорт P5
+
+| Набор | Импорт в Assets/_Project/Art/UI | Использование |
+|---|---|---|
+| Wenrexa Minimalism SciFi | Wenrexa/Grid.png, Wenrexa/MainPanel02.png | Слабая сетка меню, 9-slice технологическая обводка карточек |
+| Late Night UI Kit Vol.1 | LateNight/ln-ui-button-round-cyan.png, ln-ui-button-round-green.png, ln-ui-button-round-purple.png | Основные действия, урон и рикошет |
+| Kenney Game Icons | Kenney/locked.png, trophy.png, target.png, power.png, arrowRight.png из PNG/White/2x | Состояние рикошета, исход боя и карточки урона/скорострельности |
+| Геометрия P5 | Procedural/Backdrop.png, Coin.png, Heart.png, Round.png, Solid.png | Фон, валюта, сердца, карточки и непрерывная шкала |
+
+Три сторонних набора опубликованы под CC0 1.0. В Assets вошли только перечисленные PNG. Оригинальные архивы, CraftPix и брендинг Late Night остаются вне импорта. Проверка источников и авторство записаны в [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Liberation Sans сохранён, локальных Bebas Neue и Teko с OFL не было.
+
+## 9. Локальный импорт P5.1
+
+Источник — распакованный `_SourceAssets/Graphics/Merge Turrets/Png/` из Free Idle Turret Defense Asset Kit. В Unity в Edit Mode выберите **Tools → Merge Blast → Import Local CraftPix Art**. Для действующего Unity CLI та же операция доступна командой:
+
+```powershell
+unity command --project-path . script eval --code 'MergeBlast.Editor.LocalCraftPixImport.Run(); return "CraftPix imported";' --format json
+```
+
+| Источник | PNG | Назначение |
+|---|---:|---|
+| Turrets/T1–T10/Tn-Shoot_00–14.png | 150 | Модели T1–T10 и оригинальная отдача |
+| Projectile/Projectile1–3.png | 3 | Снаряды с 0, 1 и 2 отражениями |
+| Shoot Fx/Shoot-animation_00–14.png | 15 | Вспышка выстрела |
+| Explosion 1/ExplosionFx-fx7_00–19.png | 20 | Короткий эффект несмертельного попадания |
+| Explosion 2/ExplosionFx-Explossion_00–19.png | 20 | Локальный просмотр, вне Resources |
+| User Interfaces/MoneyIcon.png | 1 | Монеты HUD, Meta и Results |
+
+Импортёр копирует только 209 перечисленных PNG, проверяет полноту входных файлов и задаёт GUID из относительного целевого пути. Повторный импорт и развёртывание заново дают те же GUID. Метаданные импортированных файлов исключены из Git вместе с `Assets/ThirdParty/CraftPix/`. Ни сцена, ни ProgressionConfig не хранят ссылок на эти GUID. При отсутствии набора остаётся процедурная графика. UpBar не импортирован: шевроны не заменяют линейки прогрессии 10/10/2. [Набор и условия использования](https://craftpix.net/freebies/free-idle-turret-defense-asset-kit/) · [Лицензия CraftPix, § 2](https://craftpix.net/file-licenses/)
+
+## 10. Графика Start P5.2
+
+| Файлы в `Assets/_Project/Art/UI/Start/` | Назначение |
+|---|---|
+| `Chamber.png`, `LaunchDeck.png` | Фон камеры запуска и металлический подиум |
+| `Wordmark.png` | Оригинальный логотип на основе Barlow Condensed Black Italic |
+| `LaunchButton.png`, `PlayGlyph.png` | Поверхность кнопки и иконка PLAY |
+| `Particle.png`, `OrbRing.png` | Свечение, декоративные частицы и обводки орбов |
+
+Шрифт использован при изготовлении растрового логотипа. Файл шрифта в Unity не импортирован. Start использует ранее импортированные четыре спрайта Colored Spheres и локальный CraftPix для пушки и MoneyIcon. [Лицензии и авторство](../THIRD_PARTY_NOTICES.md)

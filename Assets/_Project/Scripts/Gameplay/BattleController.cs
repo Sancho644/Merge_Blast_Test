@@ -79,6 +79,7 @@ namespace MergeBlast
             int difficultyLevel, DifficultyConfig.Tier difficulty)
         {
             StopRuntime();
+            GameAudio.ClearBattle();
             Session = new BattleSession(_config, difficultyLevel);
             _spawner.BeginBattle(Session, difficulty);
             _startedAt = Time.timeAsDouble;
@@ -97,6 +98,8 @@ namespace MergeBlast
 
             if (absorbed)
                 _shieldView.PlayHit(ball.ClosestPoint(cannonPosition), session.ShieldCharges);
+            else
+                GameAudio.Play(GameAudio.Cue.Damage);
             if (session.IsActive)
                 ball.BounceFromCannon(cannonPosition);
 
@@ -112,6 +115,7 @@ namespace MergeBlast
             session.RecordDestroyedBall();
             if (ball.Type == Ball.Kind.Shield)
             {
+                GameAudio.Play(GameAudio.Cue.Shield);
                 session.RestoreShield(_shieldConfig.ShieldCharges);
                 _shieldView.PlayAcquire(position, ball.Radius, session.ShieldCharges, _shieldConfig.ShieldCharges);
             }
@@ -135,6 +139,7 @@ namespace MergeBlast
             {
                 if (session.TryLoseHeart(Time.time, ignoreInvulnerability: true))
                 {
+                    GameAudio.Play(GameAudio.Cue.Miss);
                     session.RecordBombMiss();
                     if (session.IsActive)
                         _mergeFeedback.PlayBomb(center, bomb.Radius, timedOut: true);
@@ -143,6 +148,7 @@ namespace MergeBlast
                 return;
             }
 
+            GameAudio.Play(GameAudio.Cue.Bomb);
             session.RecordBombDetonation();
             _spawner.CopyActiveTo(_bombTargets);
             AddReward(session, bomb.Nominal);

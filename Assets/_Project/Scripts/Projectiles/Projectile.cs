@@ -47,10 +47,22 @@ namespace MergeBlast
             _filter.SetLayerMask(hitMask);
             _filter.useTriggers = false;
             _visual.localScale = new Vector3(_radius, 2f * _radius, 1f);
+            var art = CraftPixArt.Projectile(_remainingBounces);
+            Color trailColor = _color;
+            if (art)
+            {
+                _sprite.sprite = art;
+                _visual.localScale = Vector3.one * (_radius * 3.2f / art.bounds.size.x);
+                _sprite.color = Color.white;
+                _trail.time = .065f;
+                if (_remainingBounces == 2)
+                    trailColor = new Color32(155, 255, 74, 255);
+            }
+            else
+                _sprite.color = _color;
             _visual.up = _direction;
-            _sprite.color = _color;
-            _trail.startColor = _color;
-            _trail.endColor = new Color(_color.r, _color.g, _color.b, 0f);
+            _trail.startColor = trailColor;
+            _trail.endColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0f);
             _trail.startWidth = _radius * 0.85f;
             _trail.endWidth = 0f;
             _trail.Clear();
@@ -80,8 +92,8 @@ namespace MergeBlast
                 Vector2 cornerNormal = CornerNormal(hit);
                 Vector2 impact = hit.point;
                 origin = hit.centroid;
-                if (ball)
-                    ball.TryDamage(_damage, _direction, fromProjectile: true);
+                if (ball && ball.TryDamage(_damage, _direction, fromProjectile: true) && ball.IsActive)
+                    _feedback?.PlayImpact(impact, _color);
                 if (_remainingBounces == 0)
                 {
                     transform.position = origin;
