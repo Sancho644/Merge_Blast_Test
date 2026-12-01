@@ -13,6 +13,7 @@ namespace MergeBlast
         private const float MergePunchDuration = 0.18f;
 
         private enum State { Removed, Active, Reserved }
+        public enum Kind { Normal, Shield }
 
         [SerializeField] private Rigidbody2D _body;
         [SerializeField] private CircleCollider2D _collider;
@@ -30,21 +31,26 @@ namespace MergeBlast
         private State _state;
         private float _mergeReadyAt;
         private float _punchStartedAt = float.NegativeInfinity;
+        private Transform _armor;
 
+        public Kind Type { get; private set; }
         public int Nominal => _tier.Nominal;
+        internal float Radius => _tier.Radius;
         public int HitPoints { get; private set; }
         public bool IsActive => _state == State.Active;
-        internal bool CanMerge => IsActive && Time.time >= _mergeReadyAt;
+        internal bool IsMergeCandidate => IsActive && Type == Kind.Normal;
+        internal bool CanMerge => IsMergeCandidate && Time.time >= _mergeReadyAt;
         internal bool IsReserved => _state == State.Reserved;
         internal bool IsTouching(Ball other) => _collider.IsTouching(other._collider);
+        internal Vector2 ClosestPoint(Vector2 point) => _collider.ClosestPoint(point);
         internal BattleSession Session { get; private set; }
         internal Vector2 Position => _body.position;
         internal Vector2 Velocity => _body.linearVelocity;
-        public event Action<Ball, int> Removed;
+        public event Action<Ball, int, Vector2> Removed;
 
         internal void Initialize(BallConfig config, BallConfig.Tier tier, Collider2D floor,
             PhysicsMaterial2D material, Vector2 velocity, BattleSession session, MergeSystem merge,
-            MergeFeedback feedback, int? mergedHp)
+            MergeFeedback feedback, int? mergedHp, Kind kind)
         {
             _config = config;
             _tier = tier;
@@ -52,6 +58,7 @@ namespace MergeBlast
             Session = session;
             _merge = merge;
             _feedback = feedback;
+            Type = kind;
             HitPoints = mergedHp ?? tier.MaxHp;
             _state = State.Active;
             _mergeReadyAt = Time.time + (mergedHp.HasValue ? config.MergeCooldown : config.SpawnMergeCooldown);
@@ -72,12 +79,16 @@ namespace MergeBlast
             _hpFill.startColor = _hpFill.endColor = tier.Color;
             SetRing(_hpTrack, 1f);
             RefreshHealth();
+            if (Type == Kind.Shield)
+                _armor = ShieldView.CreateArmor(_visual, _hpTrack.sharedMaterial, tier.Radius);
         }
 
         private void LateUpdate()
         {
             if (_visual.rotation != Quaternion.identity)
                 _visual.rotation = Quaternion.identity;
+            if (_armor)
+                _armor.localRotation = Quaternion.Euler(0f, 0f, Time.time * 34f);
 
             float elapsed = Time.unscaledTime - _punchStartedAt;
             if (elapsed < MergePunchDuration)
@@ -133,13 +144,13 @@ namespace MergeBlast
 
         private void Remove(int reward, bool fromProjectile = false)
         {
-            Vector2 destroyCenter = fromProjectile ? Position : default;
+            Vector2 destroyCenter = reward > 0 ? Position : default;
             _state = State.Removed;
             if (_collider != null)
                 _collider.enabled = false;
             gameObject.SetActive(false);
             Destroy(gameObject);
-            Removed?.Invoke(this, reward);
+            Removed?.Invoke(this, reward, destroyCenter);
             if (fromProjectile && Session?.IsActive == true && _feedback != null)
                 _feedback.PlayBallDestroy(destroyCenter, _tier);
         }
@@ -159,7 +170,7 @@ namespace MergeBlast
                 return;
             }
 
-            if (collision.collider.TryGetComponent<Ball>(out var other))
+            if (IsMergeCandidate && collision.collider.TryGetComponent<Ball>(out var other))
                 _merge.TryQueue(this, other);
         }
 

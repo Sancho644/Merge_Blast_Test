@@ -12,10 +12,31 @@ namespace MergeBlast
         }
 
         public int Hearts { get; private set; }
+        public int ShieldCharges { get; private set; }
         public int EarnedCoins { get; private set; }
         public bool IsActive { get; private set; } = true;
 
         public bool IsInvulnerableAt(float time) => IsActive && time < _invulnerableUntil;
+
+        internal void RestoreShield(int charges)
+        {
+            if (IsActive)
+                ShieldCharges = charges;
+        }
+
+        internal bool TryTakeContact(float time, out bool absorbed)
+        {
+            absorbed = false;
+            if (!IsActive || IsInvulnerableAt(time))
+                return false;
+            if (ShieldCharges == 0)
+                return TryLoseHeart(time);
+
+            ShieldCharges--;
+            _invulnerableUntil = time + _invulnerabilityDuration;
+            absorbed = true;
+            return true;
+        }
 
         public bool TryLoseHeart(float time, bool ignoreInvulnerability = false)
         {
@@ -39,6 +60,10 @@ namespace MergeBlast
             return true;
         }
 
-        public void End() => IsActive = false;
+        public void End()
+        {
+            IsActive = false;
+            ShieldCharges = 0;
+        }
     }
 }

@@ -17,3 +17,6 @@ MonoBehaviour:
   <FirstSpawnTime>k__BackingField: 10
   <SpawnCooldown>k__BackingField: 8
   <Duration>k__BackingField: 5
+  <TapRadiusMultiplier>k__BackingField: 1.75
+  <TapDuration>k__BackingField: 0.4
+  <BombTapDragThresholdDp>k__BackingField: 125

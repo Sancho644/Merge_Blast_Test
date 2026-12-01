@@ -14,6 +14,8 @@ namespace MergeBlast
         [SerializeField] private BallSpawner _spawner;
         [SerializeField] private MergeSystem _merge;
         [SerializeField] private MergeFeedback _mergeFeedback;
+        [SerializeField] private ShieldConfig _shieldConfig;
+        [SerializeField] private ShieldView _shieldView;
 
         private double _startedAt;
         private float _baseFixedDeltaTime;
@@ -56,18 +58,31 @@ namespace MergeBlast
 
         public void HandleCannonContact(Ball ball, Vector2 cannonPosition)
         {
-            if (!ball.IsActive || Session?.TryLoseHeart(Time.time) != true)
+            var session = Session;
+            if (session?.IsActive != true || !ball || ball.Session != session || !ball.IsActive ||
+                !session.TryTakeContact(Time.time, out bool absorbed))
                 return;
 
-            if (Session.IsActive)
+            if (absorbed)
+                _shieldView.PlayHit(ball.ClosestPoint(cannonPosition), session.ShieldCharges);
+            if (session.IsActive)
                 ball.BounceFromCannon(cannonPosition);
 
             Changed?.Invoke();
         }
 
-        private void OnBallDestroyed(int reward)
+        private void OnBallDestroyed(Ball ball, int reward, Vector2 position)
         {
-            AddReward(Session, reward);
+            var session = ball.Session;
+            if (session != Session || session?.AddReward(reward) != true)
+                return;
+
+            if (ball.Type == Ball.Kind.Shield)
+            {
+                session.RestoreShield(_shieldConfig.ShieldCharges);
+                _shieldView.PlayAcquire(position, ball.Radius, session.ShieldCharges, _shieldConfig.ShieldCharges);
+            }
+            Changed?.Invoke();
         }
 
         internal void AddReward(BattleSession session, int reward)
@@ -121,6 +136,8 @@ namespace MergeBlast
                 _merge.Clear();
             if (_mergeFeedback != null)
                 _mergeFeedback.Clear();
+            if (_shieldView != null)
+                _shieldView.Clear();
             if (_input != null)
                 _input.SetAcceptInput(false);
             if (_cannon != null)

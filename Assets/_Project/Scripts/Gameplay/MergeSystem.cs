@@ -58,7 +58,7 @@ namespace MergeBlast
         {
             tier = default;
             return isActiveAndEnabled && session?.IsActive == true && first && second && first != second &&
-                first.Session == session && second.Session == session && first.IsActive && second.IsActive &&
+                first.Session == session && second.Session == session && first.IsMergeCandidate && second.IsMergeCandidate &&
                 first.Nominal == second.Nominal && _config.TryGetTier(first.Nominal * 2, out tier);
         }
 
