@@ -13,7 +13,7 @@ namespace MergeBlast
         private const float DestroyDuration = 0.35f;
         private const int DestroyParticleCount = 10;
 
-        private enum Effect { Merge, Overload, BallDestroy, BombBlast, BombTimeout, Ricochet }
+        private enum Effect { Merge, Overload, BallDestroy, BombBlast, BombTimeout, Ricochet, Impact }
 
         [SerializeField] private FeedbackConfig _config;
         [SerializeField] private PortraitLayout _layout;
@@ -35,6 +35,7 @@ namespace MergeBlast
 
         private sealed class Pulse
         {
+            public GameObject Root;
             public LineRenderer Ring;
             public TextMeshPro Label;
             public Color Color;
@@ -48,6 +49,7 @@ namespace MergeBlast
 
         internal void PlayMerge(Vector2 center, BallConfig.Tier tier)
         {
+            GameAudio.Play(GameAudio.Cue.Merge);
             if (isActiveAndEnabled)
                 CreatePulse(center, tier.Radius * 2.25f, tier.Color, Effect.Merge);
         }
@@ -72,12 +74,34 @@ namespace MergeBlast
 
         internal void PlayRicochet(Vector2 impact, Color color)
         {
+            GameAudio.Play(GameAudio.Cue.Ricochet);
             if (isActiveAndEnabled)
                 CreatePulse(impact, 0.33f, color, Effect.Ricochet);
         }
 
+        internal void PlayImpact(Vector2 center, Color tint)
+        {
+            GameAudio.Play(GameAudio.Cue.Hit);
+            if (!isActiveAndEnabled || CraftPixArt.Impact.Length == 0)
+                return;
+
+            var root = new GameObject("Local projectile impact");
+            root.transform.SetParent(transform, false);
+            root.transform.position = center;
+            var sprite = root.AddComponent<SpriteRenderer>();
+            sprite.sortingOrder = 20;
+            var pulse = new Pulse
+            {
+                Root = root, Flash = sprite, Kind = Effect.Impact, StartedAt = Time.unscaledTime,
+                Color = Color.Lerp(Color.white, tint, .28f)
+            };
+            AnimatePulse(pulse, 0f);
+            _pulses.Add(pulse);
+        }
+
         internal void PlayBallDestroy(Vector2 center, BallConfig.Tier tier)
         {
+            GameAudio.Play(GameAudio.Cue.Destroy);
             if (!isActiveAndEnabled || !_destroySpark)
                 return;
 
@@ -116,6 +140,7 @@ namespace MergeBlast
             if (!isActiveAndEnabled)
                 return;
 
+            GameAudio.Play(GameAudio.Cue.Overload);
             Pulse pulse = CreatePulse(center, radius, tier.Color, Effect.Overload);
             Rect arena = _layout.ArenaBounds;
             float halfLabel = OverloadLabelWidth * 0.5f;
@@ -187,6 +212,7 @@ namespace MergeBlast
 
             var pulse = new Pulse
             {
+                Root = root,
                 Ring = ring,
                 Color = color,
                 Radius = radius,
@@ -232,6 +258,7 @@ namespace MergeBlast
                     Effect.BallDestroy => DestroyDuration,
                     Effect.BombBlast or Effect.BombTimeout => 0.42f,
                     Effect.Ricochet => 0.13f,
+                    Effect.Impact => 0.16f,
                     _ => MergeDuration
                 };
                 if (age < duration)
@@ -246,6 +273,17 @@ namespace MergeBlast
 
         private static void AnimatePulse(Pulse pulse, float progress)
         {
+            if (pulse.Kind == Effect.Impact)
+            {
+                var frames = CraftPixArt.Impact;
+                var sprite = frames[Mathf.Min((int)(progress * frames.Length), frames.Length - 1)];
+                pulse.Flash.sprite = sprite;
+                pulse.Flash.transform.localScale = Vector3.one * (1.03f / sprite.bounds.size.x);
+                var tint = pulse.Color;
+                tint.a = 1f - progress * progress;
+                pulse.Flash.color = tint;
+                return;
+            }
             if (pulse.Kind == Effect.BallDestroy)
             {
                 AnimateBallDestroy(pulse, progress);
@@ -360,12 +398,11 @@ namespace MergeBlast
         private static void RemovePulse(Pulse pulse)
         {
             // During scene unload Unity may already have destroyed the child renderers.
-            if (!pulse.Ring)
+            if (!pulse.Root)
                 return;
 
-            var root = pulse.Ring.transform.parent.gameObject;
-            root.SetActive(false);
-            Destroy(root);
+            pulse.Root.SetActive(false);
+            Destroy(pulse.Root);
         }
 
         private void OnDisable() => Clear();

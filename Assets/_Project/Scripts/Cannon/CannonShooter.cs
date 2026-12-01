@@ -16,6 +16,11 @@ namespace MergeBlast
         private float _shotInterval;
         private float _cooldown;
         private bool _firing;
+        private CannonAppearance _appearance;
+
+        internal Transform ShootPoint => _shootPoint;
+
+        private void Awake() => _appearance = GetComponentInChildren<CannonAppearance>(true);
 
         public void BeginBattle(CannonLevelData level, float shotsPerSecond, int bounces)
         {
@@ -29,6 +34,7 @@ namespace MergeBlast
         public void EndBattle()
         {
             _firing = false;
+            _appearance?.StopShot();
             if (_projectiles == null)
                 return;
 
@@ -52,6 +58,8 @@ namespace MergeBlast
             var shot = Instantiate(_prefab, _shootPoint.position, Quaternion.identity, _projectiles);
             shot.Initialize(_damage, _config.BulletSpeed, _shootPoint.up, _bounces,
                 _config.BulletLifetime, _config.BulletRadius, _hitMask, _feedback);
+            _appearance?.PlayShot(_shotInterval);
+            GameAudio.Play(GameAudio.Cue.Shot);
         }
     }
 }

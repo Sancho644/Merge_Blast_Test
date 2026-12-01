@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,11 +9,11 @@ namespace MergeBlast
     {
         public enum Page { Start, Battle, Results, Meta }
 
+        [SerializeField] private ArcadeUi _arcade;
         [SerializeField] private BattleController _battle;
         [SerializeField] private ProgressionConfig _config;
         [SerializeField] private DifficultyConfig _difficulty;
         [SerializeField] private Button _fireRateUpgrade;
-        [SerializeField] private TextMeshProUGUI _fireRateOffer;
         [SerializeField] private CannonAppearance _appearance;
         [SerializeField] private BattleHud _battleHud;
         [SerializeField] private GameObject _startScreen;
@@ -26,12 +25,9 @@ namespace MergeBlast
         [SerializeField] private Button _playAgain;
         [SerializeField] private Button _cannonUpgrade;
         [SerializeField] private Button _ricochetUpgrade;
-        [SerializeField] private TextMeshProUGUI _startProgress;
-        [SerializeField] private TextMeshProUGUI _resultTitle;
-        [SerializeField] private TextMeshProUGUI _resultSummary;
-        [SerializeField] private TextMeshProUGUI _metaProgress;
-        [SerializeField] private TextMeshProUGUI _cannonOffer;
-        [SerializeField] private TextMeshProUGUI _ricochetOffer;
+        [SerializeField] private StartPresentation _startPresentation;
+        [SerializeField] private ResultsPresentation _resultsPresentation;
+        [SerializeField] private MetaPresentation _metaPresentation;
 
         private PlayerProgression _progress;
         private bool _firstBattle = true;
@@ -50,7 +46,7 @@ namespace MergeBlast
         {
             _progress = new PlayerProgression(_config);
             _appearance.Show(_progress.Cannon);
-            _startProgress.SetText($"WALLET  {Wallet}     CANNON  T{CannonLevel}");
+
             Show(Page.Start);
         }
 
@@ -87,6 +83,7 @@ namespace MergeBlast
             if (CurrentPage != from)
                 return;
 
+            GameAudio.Play(GameAudio.Cue.Click);
             Show(Page.Battle);
             _battleHud.ShowFirstBattleHints(_firstBattle);
             _firstBattle = false;
@@ -103,12 +100,9 @@ namespace MergeBlast
                 return;
 
             LastResult = result;
-            _resultTitle.SetText(result.Outcome == BattleOutcome.Victory ? "VICTORY" : "DEFEAT");
-            _resultSummary.SetText(
-                $"SURVIVED  {FormatTime(result.SurvivalTime)}\n" +
-                $"BATTLE COINS  {result.EarnedCoins}\nVICTORY BONUS  {result.VictoryBonus}\n" +
-                $"TOTAL REWARD  {result.TotalReward}");
+            _resultsPresentation.Present(result);
             Show(Page.Results);
+            GameAudio.Play(result.Outcome == BattleOutcome.Victory ? GameAudio.Cue.Victory : GameAudio.Cue.Defeat);
         }
 
         private void Continue()
@@ -116,6 +110,7 @@ namespace MergeBlast
             if (CurrentPage != Page.Results)
                 return;
 
+            GameAudio.Play(GameAudio.Cue.Click);
             RefreshMeta();
             Show(Page.Meta);
         }
@@ -127,56 +122,44 @@ namespace MergeBlast
 
             _appearance.Show(_progress.Cannon);
             RefreshMeta();
+            GameAudio.Play(GameAudio.Cue.Click);
+            GameAudio.Play(GameAudio.Cue.Purchase);
+            _metaPresentation.ConfirmPurchase(MetaPresentation.Track.Damage);
         }
 
         private void BuyFireRate()
         {
             if (CurrentPage == Page.Meta && _progress.BuyFireRate())
+            {
                 RefreshMeta();
+                GameAudio.Play(GameAudio.Cue.Click);
+                GameAudio.Play(GameAudio.Cue.Purchase);
+                _metaPresentation.ConfirmPurchase(MetaPresentation.Track.FireRate);
+            }
         }
 
         private void BuyRicochet()
         {
             if (CurrentPage == Page.Meta && _progress.BuyRicochet())
+            {
                 RefreshMeta();
+                GameAudio.Play(GameAudio.Cue.Click);
+                GameAudio.Play(GameAudio.Cue.Purchase);
+                _metaPresentation.ConfirmPurchase(MetaPresentation.Track.Ricochet);
+            }
         }
 
-        private void RefreshMeta()
-        {
-            var cannon = _progress.Cannon;
-            _metaProgress.SetText(FormattableString.Invariant(
-                $"WALLET  {Wallet}\nCANNON  T{cannon.Level}  /  {_config.CannonLevels.Count}\nDAMAGE  {cannon.Damage}    FIRE RATE  L{FireRateLevel}  ({_progress.FireRate.ShotsPerSecond:0.#}/s)\nRICOCHET  {RicochetLevel}/{_config.RicochetLevels.Count}  {RicochetSegment(1)} {RicochetSegment(2)}    NEXT WAVE  {NextDifficultyLevel}"));
-            var cannonState = _progress.CannonState;
-            _cannonOffer.SetText(_progress.NextCannon is { } next ? FormattableString.Invariant(
-                $"T{next.Level}  ·  {next.Damage} DMG\n{next.UpgradeCost} COINS  ·  {Describe(cannonState)}") : "MAX");
-            _cannonUpgrade.interactable = cannonState == PlayerProgression.PurchaseState.Affordable;
-            var fireRateState = _progress.FireRateState;
-            _fireRateOffer.SetText(_progress.NextFireRate is { } rate ? FormattableString.Invariant(
-                $"L{FireRateLevel + 1}  ·  {rate.ShotsPerSecond:0.#}/s\n{rate.UpgradeCost} COINS  ·  {Describe(fireRateState)}") : "MAX");
-            _fireRateUpgrade.interactable = fireRateState == PlayerProgression.PurchaseState.Affordable;
-            var ricochetState = _progress.RicochetState;
-            _ricochetOffer.SetText(_progress.NextRicochet is { } bounce ?
-                $"REFLECTIONS  {bounce.Level}  ·  CANNON T{bounce.RequiredCannonLevel}\n{bounce.Price} COINS  ·  {Describe(ricochetState)}" : "MAX");
-            _ricochetUpgrade.interactable = ricochetState == PlayerProgression.PurchaseState.Affordable;
-        }
-
-        private string RicochetSegment(int level)
-        {
-            string label = level == 1 ? "I" : "II";
-            return RicochetLevel >= level ? $"<color=#00D8F4>[{label}]</color>" : $"<color=#8291AE>[{label}]</color>";
-        }
-
-        private static string Describe(PlayerProgression.PurchaseState state) => state switch
-        {
-            PlayerProgression.PurchaseState.Affordable => "Affordable",
-            PlayerProgression.PurchaseState.NotEnoughCoins => "Not enough coins",
-            PlayerProgression.PurchaseState.Locked => "Locked",
-            _ => "MAX"
-        };
+        private void RefreshMeta() => _metaPresentation.Show(_progress, NextDifficultyLevel);
 
         private void Show(Page page)
         {
+            if (page == Page.Start)
+            {
+                _startPresentation.ShowProgress(CannonLevel, Wallet);
+                _arcade.ShowStart(_progress.Cannon);
+            }
             CurrentPage = page;
+            GameAudio.SetBattleMusic(page == Page.Battle);
             _startScreen.SetActive(page == Page.Start);
             _battleHud.gameObject.SetActive(page == Page.Battle);
             _resultsScreen.SetActive(page == Page.Results);

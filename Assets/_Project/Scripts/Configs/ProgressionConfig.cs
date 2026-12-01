@@ -13,6 +13,8 @@ namespace MergeBlast
         public int MaxAvailableBounces;
         public Sprite Visual;
 
+        internal Sprite[] LocalFiringFrames => Visual ? Array.Empty<Sprite>() : CraftPixArt.Turret(Level);
+
         public CannonLevelData(int level, int upgradeCost, int damage, int maxAvailableBounces)
         {
             Level = level;

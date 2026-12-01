@@ -127,3 +127,7 @@ neon_sign_circuit_bpm145.ogg.meta
 *.jks.meta
 /local.properties
 /Assets/Plugins/Android/local.properties
+
+# Optional local battle music (no tracked redistribution)
+/Assets/ThirdParty/LocalAudio/
+/Assets/ThirdParty/LocalAudio.meta

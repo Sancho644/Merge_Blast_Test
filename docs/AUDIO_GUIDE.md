@@ -53,3 +53,22 @@ MainAudioMixer: Master, Music, Gameplay SFX, UI SFX. Начальный лине
 
 ## 4. Импорт
 SFX: Force To Mono, Decompress On Load, PCM, Preload Audio Data On, Loop Off. Music: stereo, Streaming, Vorbis ~70% для импорта, Loop On. Sample Rate Preserve, Spatial Blend 0. Проверить clipping, слышимость BombTick поверх боя, переходы, stop на окончании/рестарте, отсутствие двойных событий. Экран настроек не нужен по ТЗ. Источники и лицензии — ASSET_LIST.md.
+
+## 5. Базовое аудио релиза
+
+| Событие | Файл источника |
+|---|---|
+| Выстрел | `shot_01.ogg` |
+| Попадание и нажатие кнопки | `retro_misc_02.ogg` |
+| Уничтожение | `retro_misc_03.ogg` |
+| Merge | `power_up_01.ogg` |
+| Overload | `retro_explosion_05.ogg` |
+| Рикошет | `synth_laser_03.ogg` |
+| Детонация и таймаут бомбы | `retro_explosion_01.ogg`, `retro_explosion_03.ogg` |
+| Получение щита и урон | `power_up_05.ogg`, `retro_die_01.ogg` |
+| Покупка | `power_up_03.ogg` |
+| Победа и поражение | `power_up_06.ogg`, `retro_die_03.ogg` |
+
+Один источник переключает зацикленные Synth Wave и Neon Sign Circuit и плавно поднимает громкость нового трека. Восемь коротких голосов делятся на шесть игровых и два для UI. Выстрелы, попадания и рикошеты имеют отдельные ограничения частоты.
+
+Neon Sign Circuit подключается локальным импортом. Если файла нет, в бою продолжает играть Synth Wave. `GameAudio` поддерживает маршрутизацию в группы `Music`, `Gameplay SFX` и `UI SFX` ресурса `MergeBlast/MainAudio`. При отсутствии AudioMixer громкость регулируют AudioSource.
