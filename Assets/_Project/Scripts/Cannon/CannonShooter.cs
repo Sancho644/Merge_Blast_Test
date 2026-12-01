@@ -10,18 +10,19 @@ namespace MergeBlast
         [SerializeField] private CannonConfig _config;
         [SerializeField] private LayerMask _hitMask;
         [SerializeField] private MergeFeedback _feedback;
-        [SerializeField, Range(0, 3)] private int _ricochetOverride;
 
         private int _damage;
+        private int _bounces;
         private float _shotInterval;
         private float _cooldown;
         private bool _firing;
 
-        public void BeginBattle(CannonLevelData level)
+        public void BeginBattle(CannonLevelData level, float shotsPerSecond, int bounces)
         {
             _damage = level.Damage;
-            _firing = level.FireRate > 0f;
-            _shotInterval = _firing ? 1f / level.FireRate : 0f;
+            _bounces = bounces;
+            _firing = shotsPerSecond > 0f;
+            _shotInterval = _firing ? 1f / shotsPerSecond : 0f;
             _cooldown = 0f;
         }
 
@@ -49,7 +50,7 @@ namespace MergeBlast
 
             _cooldown += _shotInterval;
             var shot = Instantiate(_prefab, _shootPoint.position, Quaternion.identity, _projectiles);
-            shot.Initialize(_damage, _config.BulletSpeed, _shootPoint.up, _ricochetOverride,
+            shot.Initialize(_damage, _config.BulletSpeed, _shootPoint.up, _bounces,
                 _config.BulletLifetime, _config.BulletRadius, _hitMask, _feedback);
         }
     }

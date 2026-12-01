@@ -17,6 +17,7 @@ namespace MergeBlast
             if (session != _spawner.Session || !session.IsActive)
                 return;
 
+            session.RecordOverload();
             _spawner.CopyActiveTo(_snapshot);
             float radius = _config.OverloadRadius;
             float radiusSquared = radius * radius;

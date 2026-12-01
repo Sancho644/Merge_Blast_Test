@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,8 +11,12 @@ namespace MergeBlast
         [SerializeField] private TextMeshProUGUI _lives;
         [SerializeField] private TextMeshProUGUI _coins;
         [SerializeField] private TextMeshProUGUI _shieldCharges;
-        [SerializeField] private GameObject _defeat;
-        [SerializeField] private Button _restart;
+        [SerializeField] private GameplayInput _input;
+        [SerializeField] private TextMeshProUGUI _timer;
+        [SerializeField] private Image _timeProgress;
+        [SerializeField] private TextMeshProUGUI _difficulty;
+        [SerializeField] private GameObject _dragHint;
+        [SerializeField] private GameObject _bombHint;
         [SerializeField] private Image _damageFlash;
         [SerializeField] private Color _damageColor = new Color32(255, 64, 93, 255);
         [SerializeField, Range(0f, 1f)] private float _flashOpacity = 0.20f;
@@ -21,10 +26,12 @@ namespace MergeBlast
 
         private BattleSession _session;
         private int _shownHearts;
+        private int _shownSeconds = -1;
         private Color _idleLifeColor;
         private Vector3 _idleLifeScale;
         private float _damageElapsed;
         private bool _damageFeedbackActive;
+        private bool _showBombHint;
 
         private void Awake()
         {
@@ -35,7 +42,7 @@ namespace MergeBlast
         private void OnEnable()
         {
             _battle.Changed += Refresh;
-            _restart.onClick.AddListener(_battle.StartBattle);
+            _input.Dragged += HideDragHint;
             Refresh();
         }
 
@@ -43,23 +50,59 @@ namespace MergeBlast
         {
             StopDamageFeedback();
             _session = null;
+            ShowFirstBattleHints(false);
 
             if (_battle != null)
                 _battle.Changed -= Refresh;
-            if (_battle != null && _restart != null)
-                _restart.onClick.RemoveListener(_battle.StartBattle);
+            if (_input != null)
+                _input.Dragged -= HideDragHint;
         }
 
         private void Update()
         {
-            if (!_damageFeedbackActive)
+            if (_battle.IsSuspended)
                 return;
 
+            UpdateTimer();
+            RefreshBombHint();
+            if (!_damageFeedbackActive)
+                return;
             _damageElapsed += Time.unscaledDeltaTime;
             if (_damageElapsed >= Mathf.Max(_flashDuration, _lifePulseDuration))
                 StopDamageFeedback();
             else
                 DrawDamageFeedback();
+        }
+
+        internal void ShowFirstBattleHints(bool visible)
+        {
+            _dragHint.SetActive(visible);
+            _showBombHint = visible;
+            _bombHint.SetActive(false);
+        }
+
+        private void HideDragHint(float _) => _dragHint.SetActive(false);
+
+        private void RefreshBombHint()
+        {
+            bool visible = _showBombHint && _session?.BombsDetonated == 0 && _battle.HasActiveBomb;
+            if (_bombHint.activeSelf != visible)
+                _bombHint.SetActive(visible);
+        }
+
+        private void UpdateTimer()
+        {
+            var session = _battle.Session;
+            if (session == null)
+                return;
+
+            int seconds = (int)Math.Ceiling(session.Remaining);
+            if (seconds != _shownSeconds)
+            {
+                _shownSeconds = seconds;
+                _timer.SetText(GameFlowController.FormatTime(seconds));
+            }
+            _timeProgress.fillAmount = (float)(session.Remaining / session.Duration);
         }
 
         private void Refresh()
@@ -71,6 +114,8 @@ namespace MergeBlast
             if (session != _session)
             {
                 _session = session;
+                _shownSeconds = -1;
+                _difficulty.SetText("WAVE LEVEL  {0}", session.DifficultyLevel);
                 StopDamageFeedback();
             }
             else if (session.Hearts < _shownHearts)
@@ -84,7 +129,8 @@ namespace MergeBlast
             _lives.SetText("{0}", session.Hearts);
             _coins.SetText("{0}", session.EarnedCoins);
             _shieldCharges.SetText("SHIELD  {0}", session.ShieldCharges);
-            _defeat.SetActive(!session.IsActive);
+            RefreshBombHint();
+            UpdateTimer();
         }
 
         private void DrawDamageFeedback()

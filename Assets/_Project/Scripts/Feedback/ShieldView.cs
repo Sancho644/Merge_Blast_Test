@@ -19,6 +19,10 @@ namespace MergeBlast
         private LineRenderer[] _segments;
         private float _expandedAt = float.NegativeInfinity;
         private int _revision;
+        private bool _suspended;
+        private float _suspendedAt;
+        private float _timeOffset;
+        private float EffectTime => (_suspended ? _suspendedAt : Time.unscaledTime) - _timeOffset;
 
         internal static Transform CreateArmor(Transform parent, Material material, float radius)
         {
@@ -40,7 +44,7 @@ namespace MergeBlast
         internal void PlayAcquire(Vector2 origin, float radius, int charges, int capacity)
         {
             SetCharges(charges, capacity);
-            _expandedAt = Time.unscaledTime;
+            _expandedAt = EffectTime;
             var burst = NewEffect("ShieldAcquire", origin);
             foreach (int offset in new[] { 0, 90, 180, 270 })
             {
@@ -98,9 +102,9 @@ namespace MergeBlast
 
         private void LateUpdate()
         {
-            if (!_field || !_field.gameObject.activeSelf)
+            if (_suspended || !_field || !_field.gameObject.activeSelf)
                 return;
-            float progress = Mathf.Clamp01((Time.unscaledTime - _expandedAt) / 0.25f);
+            float progress = Mathf.Clamp01((EffectTime - _expandedAt) / 0.25f);
             _field.localScale = Vector3.one * (1f + 0.24f * Mathf.Sin(Mathf.PI * progress));
         }
 
@@ -108,22 +112,22 @@ namespace MergeBlast
         {
             var mote = Spark(root, "Energy Mote", Accent);
             const float duration = 0.36f;
-            float started = Time.unscaledTime;
-            for (float t = 0f; t < 1f; t = (Time.unscaledTime - started) / duration)
+            float started = EffectTime;
+            for (float t = 0f; t < 1f; t = (EffectTime - started) / duration)
             {
                 mote.transform.position = Vector3.Lerp(origin, FieldCenter, t) + Vector3.up * (0.6f * Mathf.Sin(Mathf.PI * t));
                 mote.transform.localScale = Vector3.one * Mathf.Lerp(0.42f, 0.24f, t);
                 yield return null;
             }
             if (revision == _revision)
-                _expandedAt = Time.unscaledTime;
+                _expandedAt = EffectTime;
             Destroy(root.gameObject);
         }
 
         private IEnumerator FadeFlash(Transform root, SpriteRenderer flash)
         {
-            float started = Time.unscaledTime;
-            for (float t = 0f; t < 1f; t = (Time.unscaledTime - started) / 0.2f)
+            float started = EffectTime;
+            for (float t = 0f; t < 1f; t = (EffectTime - started) / 0.2f)
             {
                 Color color = Accent;
                 color.a = 1f - t;
@@ -137,8 +141,8 @@ namespace MergeBlast
         private IEnumerator Expand(LineRenderer line, float duration, float scale)
         {
             var color = line.startColor;
-            float started = Time.unscaledTime;
-            for (float t = 0f; t < 1f && line; t = (Time.unscaledTime - started) / duration)
+            float started = EffectTime;
+            for (float t = 0f; t < 1f && line; t = (EffectTime - started) / duration)
             {
                 line.transform.localScale = Vector3.one * Mathf.Lerp(1f, scale, t);
                 var faded = color;
@@ -152,9 +156,11 @@ namespace MergeBlast
 
         private void DestroyAfter(Transform root, float delay) => StartCoroutine(Expire(root, delay));
 
-        private static IEnumerator Expire(Transform root, float delay)
+        private IEnumerator Expire(Transform root, float delay)
         {
-            yield return new WaitForSecondsRealtime(delay);
+            float until = EffectTime + delay;
+            while (EffectTime < until)
+                yield return null;
             Destroy(root.gameObject);
         }
 
@@ -202,9 +208,23 @@ namespace MergeBlast
             return line;
         }
 
+        internal void SetSuspended(bool suspended)
+        {
+            if (_suspended == suspended)
+                return;
+
+            _suspended = suspended;
+            if (suspended)
+                _suspendedAt = Time.unscaledTime;
+            else
+                _timeOffset += Time.unscaledTime - _suspendedAt;
+        }
+
         internal void Clear()
         {
             StopAllCoroutines();
+            _suspended = false;
+            _timeOffset = 0f;
             if (_field)
                 _field.gameObject.SetActive(false);
             if (_effects)

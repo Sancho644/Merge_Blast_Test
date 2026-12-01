@@ -43,6 +43,8 @@ namespace MergeBlast
                 _visual.SetActive(true);
         }
 
+        internal void HoldPosition() => _targetX = _body.position.x;
+
         private void OnDragged(float pixels)
         {
             if (_active && _camera.pixelWidth > 0)

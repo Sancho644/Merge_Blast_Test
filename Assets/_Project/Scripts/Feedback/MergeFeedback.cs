@@ -26,6 +26,8 @@ namespace MergeBlast
         private readonly List<Pulse> _pulses = new();
         private bool _slowing;
         private bool _shaking;
+        private bool _suspended;
+        private float _suspendedAt;
         private float _slowUntil;
         private float _shakeStartedAt;
         private float _savedScale;
@@ -199,6 +201,9 @@ namespace MergeBlast
 
         private void LateUpdate()
         {
+            if (_suspended)
+                return;
+
             float now = Time.unscaledTime;
             if (_slowing && now >= _slowUntil)
                 RestoreClock();
@@ -323,8 +328,28 @@ namespace MergeBlast
             _shaking = false;
         }
 
+        internal void SetSuspended(bool suspended)
+        {
+            if (_suspended == suspended)
+                return;
+
+            _suspended = suspended;
+            if (suspended)
+            {
+                _suspendedAt = Time.unscaledTime;
+                return;
+            }
+
+            float interval = Time.unscaledTime - _suspendedAt;
+            _slowUntil += interval;
+            _shakeStartedAt += interval;
+            foreach (Pulse pulse in _pulses)
+                pulse.StartedAt += interval;
+        }
+
         internal void Clear()
         {
+            _suspended = false;
             RestoreClock();
             RestoreCamera();
             foreach (Pulse pulse in _pulses)

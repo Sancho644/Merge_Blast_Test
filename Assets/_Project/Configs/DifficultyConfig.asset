@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3fb23d5df6787d24cb07a5ab7c2b635e, type: 3}
+  m_Name: DifficultyConfig
+  m_EditorClassIdentifier: Assembly-CSharp::MergeBlast.DifficultyConfig
+  _cannonWeight: 0.45
+  _fireRateWeight: 0.35
+  _ricochetWeight: 0.6
+  _tiers:
+  - SpawnRateMultiplier: 0.85
+    MaxActiveBalls: 8
+    MinSpawnInterval: 1
+  - SpawnRateMultiplier: 1
+    MaxActiveBalls: 8
+    MinSpawnInterval: 0.9
+  - SpawnRateMultiplier: 1.2
+    MaxActiveBalls: 9
+    MinSpawnInterval: 0.8
+  - SpawnRateMultiplier: 1.4
+    MaxActiveBalls: 10
+    MinSpawnInterval: 0.7
+  - SpawnRateMultiplier: 1.65
+    MaxActiveBalls: 11
+    MinSpawnInterval: 0.6
+  - SpawnRateMultiplier: 1.9
+    MaxActiveBalls: 12
+    MinSpawnInterval: 0.5
+  - SpawnRateMultiplier: 2.15
+    MaxActiveBalls: 13
+    MinSpawnInterval: 0.45
+  - SpawnRateMultiplier: 2.4
+    MaxActiveBalls: 14
+    MinSpawnInterval: 0.4
+  - SpawnRateMultiplier: 2.7
+    MaxActiveBalls: 15
+    MinSpawnInterval: 0.35
+  - SpawnRateMultiplier: 3
+    MaxActiveBalls: 16
+    MinSpawnInterval: 0.3
